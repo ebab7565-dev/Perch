@@ -64,6 +64,7 @@ export interface Observation {
   bedrooms?: number | null; bathrooms?: number | null;
   householdCount?: number | null; ageRange?: string | null; genderSplit?: string | null;
   furnished?: boolean | null; ensuite?: boolean | null;
+  campusSlugs?: string[]; minStay?: string | null; leaseMonths?: number | null;
   sourceName: string; sourceUrl: string; checkedAt: string;
   confidence: "high" | "medium" | "low"; summary: string; notes?: string;
 }
@@ -71,11 +72,22 @@ export function observationKey(o: Pick<Observation,"sourceUrl"|"suburb"|"rentPer
   try { const u = new URL(o.sourceUrl); return `${u.hostname}${u.pathname}`.toLowerCase().replace(/\/$/,""); }
   catch { return `${o.suburb}|${o.type}|${o.rentPerWeek}`.toLowerCase(); }
 }
+const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const;
+/** Dedupe by source URL: newest check wins, confidence breaks ties, and
+ *  campusSlugs/notes from the losing copy are preserved (union). */
 export function dedupeObservations(obs: Observation[]): { kept: Observation[]; duplicates: Observation[] } {
   const seen = new Map<string, Observation>(); const duplicates: Observation[] = [];
-  for (const o of [...obs].sort((a,b) => b.checkedAt.localeCompare(a.checkedAt))) {
+  const ranked = [...obs].sort((a, b) =>
+    b.checkedAt.localeCompare(a.checkedAt) ||
+    CONFIDENCE_RANK[b.confidence] - CONFIDENCE_RANK[a.confidence]);
+  for (const o of ranked) {
     const k = observationKey(o);
-    if (seen.has(k)) duplicates.push(o); else seen.set(k, o);
+    const kept = seen.get(k);
+    if (!kept) { seen.set(k, { ...o, campusSlugs: o.campusSlugs ?? ["monash-clayton"] }); continue; }
+    duplicates.push(o);
+    kept.campusSlugs = [...new Set([...(kept.campusSlugs ?? []), ...(o.campusSlugs ?? ["monash-clayton"])])];
+    if (o.notes && !(kept.notes ?? "").includes(o.notes))
+      kept.notes = [kept.notes, o.notes].filter(Boolean).join(" | also: ");
   }
   return { kept: [...seen.values()], duplicates };
 }

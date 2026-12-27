@@ -9,7 +9,8 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   assertCanPublish, expiresAtFor, findDuplicate, isExpired, rateLimitAllows,
   reconfirmTokenUsable, riskFlags, scrubContactDetails, searchListings,
-  validateEnquiry, validateListing, validateWanted, wantedMatches,
+  validateEnquiry, validateListing, validateWanted, wantedDemand, wantedMatches,
+  type WantedDemand, type WantedDemandCriteria,
   type ListingInput, type ListingRecord, type SearchFilters, type WantedPost,
 } from "@perch/core";
 import { estimateForSuburb } from "@perch/geo";
@@ -68,6 +69,8 @@ function stripSourceFields<T extends ListingInput>(input: T): T {
   const clean = { ...input } as ListingInput & Record<string, unknown>;
   delete clean.sourceName; delete clean.sourceCheckedAt; delete clean.confidence;
   delete clean.observationKind; delete clean.illustrative;
+  delete clean.campusSlugs; delete clean.billsUnknown; delete clean.billsEstimateStated;
+  delete clean.observationNotes;
   return clean as T;
 }
 export function submitListing(rawInput: ListingInput, posterContact: string, rateKey = "anon"): SubmitResult {
@@ -207,7 +210,9 @@ export function publicSearch(filters: SearchFilters, illustrative: ListingRecord
   // Allowlist the public payload: no poster contact (stored separately),
   // duplicate/report internals, photo names or rights bookkeeping.
   return searchListings(all, filters).map(l => ({
-    id: l.id, title: l.title, suburb: l.suburb, campusSlug: l.campusSlug, type: l.type,
+    id: l.id, title: l.title, suburb: l.suburb, campusSlug: l.campusSlug,
+    campusSlugs: l.campusSlugs, minStay: l.minStay, billsUnknown: l.billsUnknown,
+    billsEstimateStated: l.billsEstimateStated, observationNotes: l.observationNotes, type: l.type,
     rentPerWeek: l.rentPerWeek, billsIncluded: l.billsIncluded,
     estimatedBillsPerWeek: l.estimatedBillsPerWeek, bond: l.bond,
     availableFrom: l.availableFrom, leaseWeeks: l.leaseWeeks, bedrooms: l.bedrooms,
@@ -356,6 +361,11 @@ export function listWanted(campusSlug?: string): (WantedPost & { matchCount: num
       reportCount: undefined,
       matchCount: wantedMatches(w, db.listings).length,
     }));
+}
+/** Aggregate-only wanted demand for the post form. Never returns posts. */
+export function wantedDemandPreview(criteria: WantedDemandCriteria): WantedDemand {
+  expireStale();
+  return wantedDemand(repo.load().wanted, criteria);
 }
 export function _resetForTests(): void { repo.save({
   listings: [], wanted: [], audit: [], enquiries: [], reports: [], tokens: [],

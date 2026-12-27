@@ -250,3 +250,20 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap;margin:16px 0;font-size:14px}
   .card:hover,.card.lifted{transform:none}
   .card.lifted .cardPhoto{transform:none}
 }
+
+/* Sprint features: hairline boxes, square selector buttons, no pills. */
+.featureBox{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.featureBox h4{margin:0 0 8px;font-size:14px;letter-spacing:.01em}
+.featureBox p{margin:6px 0}
+.stayPicker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.stayBtn{border:1px solid var(--line-strong);background:var(--card);border-radius:2px;
+  padding:8px 12px;min-height:40px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.stayBtn.active{background:var(--ink);color:var(--paper)}
+.missingList{margin:6px 0;padding-left:18px}
+.enquiryLabel{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;margin:10px 0}
+.enquiryLabel textarea{border:1px solid var(--line-strong);border-radius:2px;padding:10px;
+  font:inherit;font-size:14px;font-weight:400;background:var(--paper);color:var(--ink);
+  width:100%;resize:vertical}
+.fitOk{color:var(--green)}
+.demandBox{grid-column:1/-1;background:var(--paper);border:1px solid var(--line);
+  padding:14px 16px;margin:0}

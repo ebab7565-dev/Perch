@@ -43,3 +43,15 @@ Proper sustainable methodology before public launch.
   invites only.
 - Rights gate, moderation, invite queue, hosted DB/auth, legal review of
   privacy/terms, trademark/domain clearance, bought hero photography.
+
+## All-campuses catalogue (2026-12-27 sprint, local, not pushed)
+- 138 unique observations across 7 campuses (Clayton 53, Caulfield 20,
+  UniMelb Parkville 20, RMIT City 20, Deakin Burwood 22, La Trobe Bundoora
+  20, Swinburne Hawthorn 18; a place can serve two campuses, so 173 campus
+  views). Each observation carries `campusSlugs`; search filters by serving
+  campus and PT is estimated per campus.
+- PT: Clayton fixture corridors unchanged; other campuses use a labelled
+  rough suburb-centroid distance model (walk + wait + ride), median 4 min
+  from the research estimates. Not live PTV data.
+- Dedupe by source URL: newest check wins, confidence breaks ties,
+  campusSlugs/notes unioned (ingest + refresh script).

@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { freshnessScore, trueWeeklyCost, type ListingRecord } from "@perch/core";
+import { STAY_WEEK_OPTIONS, freshnessScoreFor, stayCost, trueWeeklyCost, type ListingRecord } from "@perch/core";
 import { cleanTitle, subtitleFor, useStoredIds } from "../ListingCard";
 
 export default function ComparePage() {
   const [all, setAll] = useState<ListingRecord[]>([]);
+  const [stayWeeks, setStayWeeks] = useState<number>(26);
   const compare = useStoredIds("perch-compare");
   const short = useStoredIds("perch-shortlist");
   useEffect(() => {
@@ -21,12 +22,22 @@ export default function ComparePage() {
     ["Rent & bills", l => `$${l.rentPerWeek}/wk rent · ${l.billsIncluded ? "bills included" : `~$${l.estimatedBillsPerWeek ?? 35}/wk bills`}`, l => trueWeeklyCost(l)],
     ["PT to campus", l => `${l.ptMinutes ?? "—"} min by ${(l.ptMode ?? "PT").replace(" (est.)", "")}`, l => l.ptMinutes ?? 999],
     ["Distance", l => `${l.distanceKm ?? "—"} km`, l => l.distanceKm ?? 999],
+    // "Best" compares the HIGH end of a range: an unknown-bills or
+    // unknown-bond place must not win on its optimistic low end.
+    [`${stayWeeks}-week total`, l => { const c = stayCost(l, stayWeeks);
+      return c.totalLow === c.totalHigh ? `$${c.totalLow.toLocaleString("en-AU")}`
+        : `$${c.totalLow.toLocaleString("en-AU")}–$${c.totalHigh.toLocaleString("en-AU")}`; },
+      l => stayCost(l, stayWeeks).totalHigh],
+    ["Move-in cash", l => { const c = stayCost(l, stayWeeks);
+      return c.upfrontHigh === null ? `$${c.upfrontLow.toLocaleString("en-AU")} + bond (not stated)`
+        : `$${c.upfrontHigh.toLocaleString("en-AU")} (bond refundable)`; },
+      l => stayCost(l, stayWeeks).upfrontHigh ?? Number.POSITIVE_INFINITY],
     ["Value score", l => `$${trueWeeklyCost(l) + (l.ptMinutes ?? 45) * 2}`, l => trueWeeklyCost(l) + (l.ptMinutes ?? 45) * 2],
-    ["Bed / bath", l => `${l.bedrooms ?? "—"} bed · ${l.bathrooms ?? "—"} bath · ${l.householdCount ? `${l.householdCount} housemates` : "own place"}`, undefined],
-    ["Furnished / ensuite", l => `${l.furnished ? "Furnished" : "Unfurnished"}${l.ensuite ? " · ensuite" : ""}`, undefined],
-    ["Available", l => `${l.availableFrom ?? "—"} · ${l.leaseWeeks ?? "—"} wks · bond ${l.bond ? `$${l.bond}` : "—"}`, undefined],
-    ["Source", l => `${l.illustrative ? "Illustrative seed" : l.observationKind === "public_source" ? `${l.sourceName} · checked ${(l.sourceCheckedAt ?? "").slice(0,10)}` : "Direct listing"} · freshness ${freshnessScore(l.lastConfirmedAt)}/100`,
-      l => -freshnessScore(l.lastConfirmedAt)],
+    ["Bed / bath", l => `${l.bedrooms === 0 ? "Studio" : `${l.bedrooms ?? "—"} bed`} · ${l.bathrooms ?? "—"} bath · ${l.householdCount ? `${l.householdCount} housemates` : "household not stated"}`, undefined],
+    ["Furnished / ensuite", l => `${l.furnished === undefined ? "Furnishing not stated" : l.furnished ? "Furnished" : "Unfurnished"}${l.ensuite ? " · ensuite" : ""}`, undefined],
+    ["Available", l => `${l.availableFrom ?? "not stated"} · ${l.leaseWeeks ? `${l.leaseWeeks} wks` : l.minStay ?? "stay not stated"} · bond ${l.bond === undefined ? "not stated" : `$${l.bond}`}`, undefined],
+    ["Source", l => `${l.illustrative ? "Illustrative seed" : l.observationKind === "public_source" ? `${l.sourceName} · checked ${(l.sourceCheckedAt ?? "").slice(0,10)}` : "Direct listing"} · freshness ${freshnessScoreFor(l)}/100`,
+      l => -freshnessScoreFor(l)],
   ];
   return (
     <section className="results">
@@ -42,7 +53,14 @@ export default function ComparePage() {
         <div className="emptyState"><h2>Nothing to compare yet.</h2>
           <p className="muted">Tap Compare on up to four places, or heart places into your shortlist first.</p>
           <Link className="primaryBtn" href="/search">Browse places</Link></div>
-      ) : (
+      ) : (<>
+        <div className="stayPicker" role="group" aria-label="Stay length in weeks">
+          <span className="muted small">Stay length:</span>
+          {STAY_WEEK_OPTIONS.map(w => (
+            <button key={w} type="button" aria-pressed={stayWeeks === w}
+              className={stayWeeks === w ? "stayBtn active" : "stayBtn"}
+              onClick={() => setStayWeeks(w)}>{w} weeks</button>))}
+        </div>
         <div className="compareGrid">{places.map(l => (
           <article key={l.id} className="compareCard">
             <button type="button" className="removeBtn" aria-label={`Remove ${l.suburb} from compare`}
@@ -58,9 +76,9 @@ export default function ComparePage() {
                 <dd className={isBest ? "best" : ""}>{fmt(l)}{isBest && <span className="bestTag"> best</span>}</dd></div>;
             })}</dl>
           </article>))}
-        </div>)}
+        </div></>)}
       {ordered.length > 4 && <p className="muted">Showing first 4 of {ordered.length} saved places — remove one to see the next.</p>}
-      <p className="muted small">Value score = true weekly cost + $2 per PT minute. PT times are fixture estimates, not live PTV data.</p>
+      <p className="muted small">Value score = true weekly cost + $2 per PT minute. Stay totals exclude the refundable bond; ranges mean bills were not stated. PT times are estimates, not live PTV data.</p>
     </section>
   );
 }

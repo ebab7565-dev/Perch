@@ -28,9 +28,16 @@ for (const o of incoming) {
   if (p && p.checkedAt < o.checkedAt) for (const f of ["rentPerWeek","availableFrom","billsIncluded","bond","leaseWeeks"])
     if (p[f] !== o[f]) changes.push({ key: key(o), field: f, from: p[f] ?? null, to: o[f] ?? null, at: o.checkedAt });
 }
+const confRank = { high: 3, medium: 2, low: 1 };
+// Newest check wins; confidence breaks ties; campusSlugs unioned.
 const merged = new Map();
-for (const o of [...incoming, ...existing].sort((a,b) => String(b.checkedAt).localeCompare(String(a.checkedAt))))
-  if (!merged.has(key(o))) merged.set(key(o), o);
+for (const o of [...incoming, ...existing].sort((a, b) =>
+  String(b.checkedAt).localeCompare(String(a.checkedAt)) ||
+  (confRank[b.confidence] ?? 0) - (confRank[a.confidence] ?? 0))) {
+  const k = key(o); const kept = merged.get(k);
+  if (!kept) merged.set(k, { ...o, campusSlugs: o.campusSlugs ?? ["monash-clayton"] });
+  else kept.campusSlugs = [...new Set([...kept.campusSlugs, ...(o.campusSlugs ?? ["monash-clayton"])])];
+}
 const cutoff = Date.now() - 21 * 86_400_000;
 const catalogue = [...merged.values()].filter(o => new Date(o.checkedAt).getTime() >= cutoff)
   .sort((a,b) => a.rentPerWeek - b.rentPerWeek);

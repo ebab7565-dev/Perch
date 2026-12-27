@@ -62,7 +62,7 @@ describe("geo fixture timetable (labelled, not PTV data)", () => {
   });
   it("unknown suburb / other campus falls back to rough, lower-confidence estimate", () => {
     const rough = estimateForSuburb("Brunswick");
-    expect(rough.basis).toBe("estimate_stop_distance_frequency");
+    expect(rough.basis).toBe("estimate_rough_distance"); // suburb-coords model since multi-campus sprint
     expect(rough.confidence).toBe("rough");
     expect(estimateForSuburb("Clayton", "monash-caulfield").confidence).toBe("rough");
     const e = estimateCommute(3, 6);
@@ -73,5 +73,35 @@ describe("geo fixture timetable (labelled, not PTV data)", () => {
     const broken = { ...FIXTURE_GTFS, trips: [...FIXTURE_GTFS.trips,
       { trip_id: "x", route_id: "nope", service_id: "s" }] };
     expect(validateGtfsDataset(broken)).toContain("gtfs_trip_unknown_route:x");
+  });
+});
+
+describe("multi-campus rough estimates", () => {
+  it("every catalogue suburb and campus has coordinates", async () => {
+    const { CAMPUS_COORDS, SUBURB_COORDS } = await import("./index");
+    expect(Object.keys(CAMPUS_COORDS)).toHaveLength(7);
+    for (const s of ["Parkville","Bundoora","Burwood","Hawthorn","Caulfield North","Lalor","Greensborough"])
+      expect(SUBURB_COORDS[s.toLowerCase()]).toBeDefined();
+  });
+  it("rough estimates are campus-specific, labelled, walk+wait+ride", () => {
+    const uni = estimateForSuburb("Parkville", "unimelb-parkville");
+    const rmit = estimateForSuburb("Parkville", "rmit-city");
+    expect(uni.basis).toBe("estimate_rough_distance");
+    expect(uni.label).toContain("rough estimate");
+    expect(uni.confidence).toBe("rough");
+    expect(uni.minutes).toBeLessThan(rmit.minutes); // Parkville is closer to UniMelb
+    expect(uni.walkMinutes + uni.waitMinutes + uni.rideMinutes).toBe(uni.minutes);
+    expect(uni.distanceKm).toBeGreaterThan(0);
+  });
+  it("near-campus suburbs walk; Clayton fixture corridors preserved", () => {
+    expect(estimateForSuburb("Burwood", "deakin-burwood").mode).toContain("Walk");
+    expect(estimateForSuburb("Clayton", "monash-clayton").basis).toBe("estimate_fixture_timetable");
+    // Same suburb, different campus: rough path, longer ride.
+    expect(estimateForSuburb("Clayton", "deakin-burwood").minutes)
+      .toBeGreaterThan(estimateForSuburb("Clayton", "monash-clayton").minutes);
+  });
+  it("unknown suburb is low-confidence, not precise", () => {
+    const e = estimateForSuburb("Nowhereville", "rmit-city");
+    expect(e.confidence).toBe("rough"); expect(e.label).toContain("rough");
   });
 });
