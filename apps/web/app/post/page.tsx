@@ -22,11 +22,11 @@ export default function PostPage() {
       : `Not submitted: ${(d.errors ?? []).join(", ")}`);
   };
   return (
-    <section className="results">
+    <section className="results postPage">
       <h1>Post a listing</h1>
       <p className="muted">Free. No payments through Perch, ever. Contact is relay-only — no public email or phone.
         Every listing is held for moderation first. Phase 1 dev: stored locally, photos are placeholders (names only, no image bytes stored).</p>
-      <form className="formGrid" onSubmit={e => e.preventDefault()}>
+      <form className="formGrid postCard" onSubmit={e => e.preventDefault()}>
         <label>Title<input value={v.title} onChange={e=>set("title",e.target.value)} placeholder="Sunny room near Clayton station" /></label>
         <label>Type<select value={v.type} onChange={e=>set("type",e.target.value)}>
           {Object.entries(TYPE_LABELS).map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>
@@ -63,7 +63,7 @@ export default function PostPage() {
       {errors.length > 0 && <p className="warn">Fix before submitting: {errors.join(", ")}</p>}
       <div className="cardActions">
         <button type="button" onClick={() => setPreview(!preview)}>Preview</button>
-        <button type="button" className="primaryBtn" disabled={errors.length > 0 || !v.posterContact.includes("@")} onClick={submit}>Submit to moderation</button>
+        <button type="button" className="primaryBtn submitBtn" disabled={errors.length > 0 || !v.posterContact.includes("@")} onClick={submit}>Submit to moderation</button>
       </div>
       {preview && <div className="previewBox"><h3>{v.title || "Untitled"}</h3>
         <p className="price">${trueWeeklyCost(listing)}/week <span>true cost</span></p>

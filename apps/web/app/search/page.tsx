@@ -1,51 +1,105 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { ListingRecord } from "@perch/core";
+import { TYPE_LABELS, type ListingRecord, type ListingType } from "@perch/core";
 import ListingCard from "../ListingCard";
+
+const CAMPUS_NAMES: Record<string, string> = {
+  "monash-clayton": "Monash Clayton", "monash-caulfield": "Monash Caulfield",
+  "unimelb-parkville": "UniMelb Parkville", "rmit-city": "RMIT City",
+  "deakin-burwood": "Deakin Burwood", "latrobe-bundoora": "La Trobe Bundoora",
+  "swinburne-hawthorn": "Swinburne Hawthorn",
+};
+const DEFAULTS = { q: "", type: "any", max: "600", maxPt: "120", availableBy: "",
+  minLease: "", household: "any", sort: "value", illustrative: false };
 
 function SearchInner() {
   const params = useSearchParams();
-  const [f, setF] = useState({ campus: params.get("campus") ?? "monash-clayton", q: params.get("q") ?? "",
-    type: params.get("type") ?? "any", max: params.get("max") ?? "", availableBy: "", minLease: "",
-    household: "any", sort: "value", illustrative: false });
+  const campus = params.get("campus") ?? "monash-clayton";
+  const [f, setF] = useState({ ...DEFAULTS, q: params.get("q") ?? "",
+    type: params.get("type") || "any", max: params.get("max") || "600",
+    availableBy: params.get("availableBy") ?? "", illustrative: params.get("illustrative") === "1" });
   const [results, setResults] = useState<ListingRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    const p = new URLSearchParams();
-    Object.entries(f).forEach(([k, v]) => { if (v !== "" && v !== "any" && v !== false) p.set(k === "illustrative" ? "illustrative" : k, v === true ? "1" : String(v)); });
-    fetch(`/api/listings?${p}`).then(r => r.json()).then(d => { setResults(d.listings ?? []); setLoaded(true); }).catch(() => setLoaded(true));
-  }, [f]);
+    const p = new URLSearchParams({ campus });
+    if (f.q) p.set("q", f.q);
+    if (f.type !== "any") p.set("type", f.type);
+    if (f.max !== "600") p.set("max", f.max);
+    if (f.availableBy) p.set("availableBy", f.availableBy);
+    if (f.minLease) p.set("minLease", f.minLease);
+    if (f.household !== "any") p.set("household", f.household);
+    p.set("sort", f.sort);
+    if (f.illustrative) p.set("illustrative", "1");
+    fetch(`/api/listings?${p}`).then(r => r.json())
+      .then(d => { setResults((d.listings ?? []).filter((l: ListingRecord) =>
+        (l.ptMinutes ?? 999) <= Number(f.maxPt))); setLoaded(true); })
+      .catch(() => setLoaded(true));
+  }, [f, campus]);
   const set = (k: string, v: string | boolean) => setF(prev => ({ ...prev, [k]: v }));
+  const chips: [string, string][] = [];
+  if (f.q) chips.push(["q", `“${f.q}”`]);
+  if (f.type !== "any") chips.push(["type", TYPE_LABELS[f.type as ListingType]]);
+  if (f.max !== "600") chips.push(["max", `Under $${f.max}/wk`]);
+  if (f.maxPt !== "120") chips.push(["maxPt", `PT under ${f.maxPt} min`]);
+  if (f.availableBy) chips.push(["availableBy", `Available by ${f.availableBy}`]);
+  if (f.minLease) chips.push(["minLease", `Lease ${f.minLease}+ wks`]);
+  if (f.household !== "any") chips.push(["household", `Household ${f.household}`]);
+  if (f.illustrative) chips.push(["illustrative", "Illustrative seed on"]);
+  const clearChip = (k: string) =>
+    set(k, k === "illustrative" ? false : DEFAULTS[k as keyof typeof DEFAULTS]);
+  const illustrativeCount = results.filter(l => l.illustrative).length;
   return (
-    <section className="results">
-      <h1>{results.length} place{results.length === 1 ? "" : "s"} near Monash Clayton</h1>
-      <p className="muted">Approved direct listings only, ranked by true weekly cost + PT estimate.
-        PT times are estimates from a fixture timetable (walk + wait + ride), not live PTV data.
-        Illustrative seed is quarantined and off unless you toggle it on (forced off in production mode).</p>
-      <form className="filters" onSubmit={e => e.preventDefault()}>
-        <label>Campus<select value={f.campus} onChange={e => set("campus", e.target.value)}>
-          <option value="monash-clayton">Monash Clayton</option><option value="monash-caulfield">Monash Caulfield</option>
-          <option value="unimelb-parkville">UniMelb Parkville</option><option value="rmit-city">RMIT City</option></select></label>
-        <label>Suburb<input value={f.q} onChange={e => set("q", e.target.value)} placeholder="Clayton…" /></label>
-        <label>Type<select value={f.type} onChange={e => set("type", e.target.value)}>
-          <option value="any">Any type</option><option value="room">Room</option><option value="sublet">Sublet</option>
-          <option value="lease_transfer">Lease transfer</option><option value="studio">Studio</option>
-          <option value="whole_property">Whole property</option><option value="homestay">Homestay</option></select></label>
-        <label>Max true cost/week<input type="number" value={f.max} onChange={e => set("max", e.target.value)} placeholder="300" /></label>
-        <label>Available by<input type="date" value={f.availableBy} onChange={e => set("availableBy", e.target.value)} /></label>
-        <label>Min lease (weeks)<input type="number" value={f.minLease} onChange={e => set("minLease", e.target.value)} /></label>
-        <label>Household<select value={f.household} onChange={e => set("household", e.target.value)}>
-          <option value="any">Any</option><option value="M+F">M+F</option><option value="F">F</option><option value="M">M</option></select></label>
-        <label>Sort<select value={f.sort} onChange={e => set("sort", e.target.value)}>
-          <option value="value">Best value (cost + PT)</option><option value="cost">Cheapest true cost</option>
-          <option value="pt">Shortest PT</option><option value="freshest">Freshest</option></select></label>
-        <label className="check"><input type="checkbox" checked={f.illustrative} onChange={e => set("illustrative", e.target.checked)} />
-          Show illustrative seed (dev only)</label>
-        <button type="button" onClick={() => setF({ campus:"monash-clayton", q:"", type:"any", max:"", availableBy:"", minLease:"", household:"any", sort:"value", illustrative:false })}>Clear all</button>
-      </form>
-      <div className="grid">{results.map(l => <ListingCard key={l.id} listing={l} />)}</div>
-      {loaded && results.length === 0 && <p>No approved listings match yet. Post a room, add a room-wanted post, or toggle the illustrative seed to see the layout.</p>}
+    <section className="results searchLayout">
+      <aside className="filterRail">
+        <div className="railHead"><strong>Filters</strong>
+          {chips.length > 0 && <button type="button" className="linkBtn" onClick={() => setF(DEFAULTS)}>Clear all ({chips.length})</button>}
+        </div>
+        <form onSubmit={e => e.preventDefault()}>
+          <label>Search suburb or stop<input value={f.q} onChange={e => set("q", e.target.value)} placeholder="e.g. Clayton" /></label>
+          <label>Listing type<select value={f.type} onChange={e => set("type", e.target.value)}>
+            <option value="any">All types</option>
+            {Object.entries(TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select></label>
+          <label>Max true cost: ${f.max}/week
+            <input type="range" min="200" max="600" step="10" value={f.max} onChange={e => set("max", e.target.value)} /></label>
+          <label>Max PT to campus: {f.maxPt} min
+            <input type="range" min="10" max="120" step="5" value={f.maxPt} onChange={e => set("maxPt", e.target.value)} /></label>
+          <details className="moreFilters"><summary>More filters</summary>
+            <label>Available by<input type="date" value={f.availableBy} onChange={e => set("availableBy", e.target.value)} /></label>
+            <label>Min lease (weeks)<input type="number" value={f.minLease} onChange={e => set("minLease", e.target.value)} /></label>
+            <label>Household<select value={f.household} onChange={e => set("household", e.target.value)}>
+              <option value="any">Any</option><option value="M+F">M+F</option><option value="F">F</option><option value="M">M</option></select></label>
+            <label className="check"><input type="checkbox" checked={f.illustrative}
+              onChange={e => set("illustrative", e.target.checked)} /> Show illustrative seed (dev only)</label>
+          </details>
+          <p className="muted small">Best value = true weekly cost + $2 per PT minute. True cost adds estimated bills.
+            PT times are fixture estimates, not live PTV data.</p>
+        </form>
+      </aside>
+      <div className="resultsMain">
+        <div className="resultsHead">
+          <p className="resultsCount">{results.length} place{results.length === 1 ? "" : "s"} near {CAMPUS_NAMES[campus] ?? campus}
+            <span className="muted"> · approved listings{illustrativeCount ? ` · ${illustrativeCount} illustrative, not live` : ""}</span></p>
+          <label className="sortLabel">Sort <select value={f.sort} onChange={e => set("sort", e.target.value)}>
+            <option value="value">Best value (cost + commute)</option>
+            <option value="cost">True weekly cost, low first</option>
+            <option value="pt">PT time to campus, fastest first</option>
+            <option value="freshest">Freshest first</option></select></label>
+        </div>
+        {chips.length > 0 && (
+          <div className="chips">{chips.map(([k, label]) => (
+            <button key={k} type="button" onClick={() => clearChip(k)}>{label} ×</button>))}
+            <button type="button" className="linkBtn" onClick={() => setF(DEFAULTS)}>Clear all</button>
+          </div>)}
+        <div className="grid">{results.map((l, i) =>
+          <ListingCard key={l.id} listing={l} rank={f.sort === "value" ? i + 1 : undefined} />)}</div>
+        {loaded && results.length === 0 && (
+          <div className="emptyState"><h2>No places match those filters.</h2>
+            <p className="muted">Try a wider budget or PT time, post a room, or add a room-wanted post.</p>
+            <button type="button" className="primaryBtn" onClick={() => setF(DEFAULTS)}>Clear all filters</button>
+          </div>)}
+      </div>
     </section>
   );
 }

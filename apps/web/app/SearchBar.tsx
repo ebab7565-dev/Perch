@@ -14,6 +14,9 @@ export default function SearchBar() {
         <option value="">Any budget</option><option value="250">Up to $250</option>
         <option value="300">Up to $300</option><option value="400">Up to $400</option><option value="500">Up to $500</option></select></label>
       <button type="submit">Search</button>
+      <details className="refine"><summary>Refine</summary>
+        <label>Move in by<input type="date" name="availableBy" /></label>
+      </details>
     </form>
   );
 }
