@@ -21,11 +21,15 @@ export interface ListingRecord extends ListingInput {
   id: string; status: ListingStatus; createdAt: string; expiresAt: string;
   riskFlags: string[]; duplicateOf?: string; illustrative?: boolean;
   ptMinutes?: number; ptMode?: string; distanceKm?: number; reportCount?: number;
+  /** How ptMinutes was derived, e.g. fixture timetable estimate vs real GTFS. */
+  ptBasis?: string; ptWalkMinutes?: number; ptWaitMinutes?: number; ptRideMinutes?: number;
 }
+export type WantedStatus = "pending_moderation" | "published" | "rejected" | "changes_requested" | "expired" | "removed";
 export interface WantedPost {
   id: string; campusSlug: string; suburbs: string[]; maxTrueCost: number;
   moveInBy?: string; leaseWeeks?: number; types: ListingType[]; notes?: string;
-  householdPref?: string; createdAt: string; expiresAt: string; status: "published"|"expired"|"removed";
+  householdPref?: string; createdAt: string; expiresAt: string; status: WantedStatus;
+  reportCount?: number;
 }
 
 export function trueWeeklyCost(l: Pick<ListingInput,"rentPerWeek"|"billsIncluded"|"estimatedBillsPerWeek">): number {
@@ -55,9 +59,31 @@ export function canPublish(rights: RightsStatus): boolean {
 export function assertCanPublish(rights: RightsStatus): void {
   if (!canPublish(rights)) throw new Error("private_capture listings can never be published automatically");
 }
-const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const PHONE_RE = /(?:\+?61|0)[\s-]?(?:4\d{2}|\d)[\s-]?\d{3}[\s-]?\d{3,4}/;
-export function containsContactDetails(text: string): boolean { return EMAIL_RE.test(text) || PHONE_RE.test(text); }
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// Obfuscated email: "name at gmail dot com", "name(at)gmail(dot)com".
+const OBFUSCATED_EMAIL_RE = /\b[\w.+-]+\s*(?:\(at\)|\bat\b)\s*[\w-]+\s*(?:\(dot\)|\bdot\b|\.)\s*(?:com|net|org|edu|au|io)\b/gi;
+// AU mobile (04xx xxx xxx, +61 4xx…), landline ((03) xxxx xxxx / 03 xxxx xxxx), 1300/1800.
+const PHONE_RE = /(?:\+?61[\s-]?4\d{2}|04\d{2})[\s-]?\d{3}[\s-]?\d{3}\b|\(?0[2378]\)?[\s-]?\d{4}[\s-]?\d{4}\b|\b1[38]00[\s-]?\d{3}[\s-]?\d{3}\b/g;
+export function containsContactDetails(text: string): boolean {
+  return [EMAIL_RE, OBFUSCATED_EMAIL_RE, PHONE_RE].some(re => { re.lastIndex = 0; return re.test(text); });
+}
+export const CONTACT_SCRUB_PLACEHOLDER = "[contact details removed — use Perch relay]";
+/**
+ * Defence-in-depth scrub for text that is stored or shown (enquiry bodies,
+ * report reasons, legacy wanted notes). Public submissions (listings, wanted)
+ * are REJECTED when they contain contact details; scrubbing is the second
+ * layer, not a licence to post them. Regex scrubbing is bypassable by
+ * determined obfuscation, which is why moderation also holds wanted posts.
+ */
+export function scrubContactDetails(text: string): { text: string; scrubbed: boolean } {
+  let scrubbed = false;
+  let out = text;
+  for (const re of [EMAIL_RE, OBFUSCATED_EMAIL_RE, PHONE_RE]) {
+    re.lastIndex = 0;
+    out = out.replace(re, () => { scrubbed = true; return CONTACT_SCRUB_PLACEHOLDER; });
+  }
+  return { text: out, scrubbed };
+}
 
 export interface RiskInput { rentPerWeek: number; suburbMedianRent?: number; consentStatus: ConsentStatus; duplicatePhoto?: boolean; paymentBeforeInspection?: boolean; description?: string; bond?: number; type?: ListingType; }
 export function riskFlags(r: RiskInput): string[] {
@@ -149,11 +175,25 @@ export function searchListings(listings: ListingRecord[], f: SearchFilters, now 
 }
 export function validateWanted(w: Partial<WantedPost>): string[] {
   const e: string[] = [];
-  if (!w.campusSlug) e.push("campus_required");
+  if (!w.campusSlug || !/^[a-z0-9-]+$/.test(w.campusSlug)) e.push("campus_required");
   if (!w.maxTrueCost || w.maxTrueCost < 50 || w.maxTrueCost > 3000) e.push("budget_out_of_range");
+  if (w.types && w.types.some(t => !LISTING_TYPES.includes(t))) e.push("type_invalid");
+  if ((w.suburbs?.length ?? 0) > 8 || (w.suburbs ?? []).some(s => !s.trim() || s.length > 60)) e.push("suburbs_invalid");
+  if (w.moveInBy && Number.isNaN(Date.parse(w.moveInBy))) e.push("move_in_by_invalid");
+  if (w.leaseWeeks !== undefined && (w.leaseWeeks < 1 || w.leaseWeeks > 156)) e.push("lease_weeks_out_of_range");
   const publicText = [w.notes, w.householdPref, ...(w.suburbs ?? [])].filter(Boolean).join(" ");
   if (containsContactDetails(publicText)) e.push("contact_details_not_allowed_use_relay");
   if ((w.notes?.length ?? 0) > 1000 || (w.householdPref?.length ?? 0) > 200) e.push("text_too_long");
+  return e;
+}
+/** Relay enquiry validation. The reply address is relay-only and never shown
+ *  publicly; contact details inside the message body are scrubbed by the
+ *  store before storage so the relay cannot be bypassed. */
+export function validateEnquiry(message: string, replyTo: string): string[] {
+  const e: string[] = [];
+  if (message.trim().length < 10) e.push("message_too_short");
+  if (message.length > 2000) e.push("message_too_long");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(replyTo.trim())) e.push("reply_email_required_for_relay");
   return e;
 }
 export function wantedMatches(w: WantedPost, listings: ListingRecord[], now = new Date()): ListingRecord[] {

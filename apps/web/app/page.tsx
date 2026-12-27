@@ -1,3 +1,4 @@
+import Link from "next/link";
 import SearchBar from "./SearchBar";
 export default function Home() {
   return (<>
@@ -12,8 +13,8 @@ export default function Home() {
     </section>
     <section id="post" className="postSection">
       <h2>Post a listing</h2>
-      <p>Free direct posting with moderation, relay-only contact and honest expiry. <a href="/post"><strong>Post a room, sublet or lease transfer →</strong></a></p>
-      <p>Looking instead? <a href="/wanted"><strong>Add a room-wanted post →</strong></a></p>
+      <p>Free direct posting with moderation, relay-only contact and honest expiry. <Link href="/post"><strong>Post a room, sublet or lease transfer →</strong></Link></p>
+      <p>Looking instead? <Link href="/wanted"><strong>Add a room-wanted post →</strong></Link></p>
     </section>
   </>);
 }

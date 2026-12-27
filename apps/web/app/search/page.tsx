@@ -21,6 +21,7 @@ function SearchInner() {
     <section className="results">
       <h1>{results.length} place{results.length === 1 ? "" : "s"} near Monash Clayton</h1>
       <p className="muted">Approved direct listings only, ranked by true weekly cost + PT estimate.
+        PT times are estimates from a fixture timetable (walk + wait + ride), not live PTV data.
         Illustrative seed is quarantined and off unless you toggle it on (forced off in production mode).</p>
       <form className="filters" onSubmit={e => e.preventDefault()}>
         <label>Campus<select value={f.campus} onChange={e => set("campus", e.target.value)}>

@@ -1,12 +1,40 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { TYPE_LABELS, freshnessScore, toggleId, trueWeeklyCost, COMPARE_CAP, type ListingRecord } from "@perch/core";
 
+// localStorage-backed id lists (shortlist/compare), shared across every card
+// and page via useSyncExternalStore + a same-tab change event. Per-device
+// only until accounts exist.
+const EMPTY_IDS: string[] = [];
+const storedCache = new Map<string, { raw: string; ids: string[] }>();
+function readStoredIds(key: string): string[] {
+  const raw = localStorage.getItem(key) ?? "[]";
+  const cached = storedCache.get(key);
+  if (cached && cached.raw === raw) return cached.ids;
+  let ids: string[] = [];
+  try { const parsed: unknown = JSON.parse(raw); if (Array.isArray(parsed)) ids = parsed.filter(x => typeof x === "string"); }
+  catch { /* corrupted storage reads as empty */ }
+  storedCache.set(key, { raw, ids });
+  return ids;
+}
 export function useStoredIds(key: string) {
-  const [ids, setIds] = useState<string[]>([]);
-  useEffect(() => { try { setIds(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch { /* empty */ } }, [key]);
+  const ids = useSyncExternalStore(
+    onChange => {
+      const handler = () => onChange();
+      window.addEventListener("perch-stored-ids", handler);
+      window.addEventListener("storage", handler);
+      return () => {
+        window.removeEventListener("perch-stored-ids", handler);
+        window.removeEventListener("storage", handler);
+      };
+    },
+    () => readStoredIds(key),
+    () => EMPTY_IDS, // server snapshot: nothing stored yet
+  );
   const toggle = (id: string, cap = Infinity) => {
-    setIds(prev => { const next = toggleId(prev, id, cap); localStorage.setItem(key, JSON.stringify(next)); return next; });
+    const next = toggleId(readStoredIds(key), id, cap);
+    localStorage.setItem(key, JSON.stringify(next));
+    window.dispatchEvent(new Event("perch-stored-ids"));
   };
   return { ids, toggle };
 }
@@ -19,12 +47,12 @@ export default function ListingCard({ listing }: { listing: ListingRecord }) {
   const post = async (path: string, body: unknown) => {
     const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
-    setNote(r.ok ? "Sent via Perch relay (dev: stored locally, no email sent)." : `Could not send: ${(d.errors ?? []).join(", ")}`);
+    setNote(r.ok ? (d.note ?? "Sent via Perch relay (dev: stored locally, no email sent).") : `Could not send: ${(d.errors ?? []).join(", ")}`);
   };
   return (
-    <article className={open ? "card lifted" : "card"} aria-expanded={open}>
+    <article className={open ? "card lifted" : "card"}>
       <div className="photo" role="img" aria-label={`Photo placeholder for ${listing.suburb} — no photo stored in Phase 1 dev`}>
-        <span>{listing.suburb}</span>
+        <span>{listing.suburb}</span><span className="photoNote">Photo placeholder</span>
         {listing.illustrative && <span className="badge">Illustrative seed — not live</span>}
       </div>
       <div className="cardBody">
@@ -48,12 +76,15 @@ export default function ListingCard({ listing }: { listing: ListingRecord }) {
           <div className="expanded">
             <p>{listing.description ?? "No description provided."}</p>
             <p className="muted">Bond {listing.bond ? `$${listing.bond}` : "not stated"} · Sublet/transfer consent: {listing.consentStatus.replaceAll("_", " ")} ·
-              {listing.furnished ? " Furnished." : ""}{listing.ensuite ? " Ensuite." : ""} PT time is an estimate, not live PTV data.</p>
+              {listing.furnished ? " Furnished." : ""}{listing.ensuite ? " Ensuite." : ""}</p>
+            <p className="muted">PT {listing.ptMinutes ?? "—"} min is an estimate
+              {listing.ptWalkMinutes !== undefined && <> (walk {listing.ptWalkMinutes} + wait {listing.ptWaitMinutes} + ride {listing.ptRideMinutes})</>}
+              {" "}from a fixture timetable — not live PTV data.</p>
             {listing.riskFlags.length > 0 && <p className="warn" role="alert">Risk flags: {listing.riskFlags.join(", ")}. Never pay bond or rent before inspecting and verifying identity and right to rent. Perch never takes payments.</p>}
             {listing.householdCount !== undefined && (
               <div className="household" aria-label="Household">
-                <span aria-label={`${listing.householdCount} people living there`}>👤 {listing.householdCount}</span>
-                {listing.ageRange && <span>◷ {listing.ageRange}</span>}
+                <span aria-label={`${listing.householdCount} people living there`}>{listing.householdCount} people</span>
+                {listing.ageRange && <span>ages {listing.ageRange}</span>}
                 {listing.genderSplit && <span>{listing.genderSplit}</span>}
               </div>
             )}

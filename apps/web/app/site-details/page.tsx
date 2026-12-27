@@ -5,14 +5,19 @@ export default function SiteDetails() {
       <h2>About Perch</h2>
       <p>Perch ranks student housing by true weekly cost (rent plus bills) and estimated PT time to campus,
         starting with Monash Clayton rooms, sublets and lease transfers. Working name, not trademark cleared.
-        PT times are estimates until PTV GTFS enrichment lands; they are labelled as such.</p>
+        PT times are estimates from a hand-built fixture timetable for the Clayton corridors
+        (walk + wait + ride), labelled as estimates — they are not live PTV data. Real PTV GTFS
+        enrichment (CC BY 4.0, attribution shown) replaces the fixture before launch.</p>
       <h2>Trust &amp; safety</h2>
       <p>Perch never takes payments, bond or rent. Never pay before inspecting the place and verifying the
         poster&apos;s identity and right to rent. Listings are moderated before publishing, expire unless
         reconfirmed (rooms/sublets 7 days, others 14), and carry risk flags for unusual prices, unsure
         sublet consent, possible duplicates and payment-before-inspection language. Flags are warnings,
         not a guarantee of safety — Perch does not claim any listing is &quot;verified safe&quot;.
-        Contact is relay-only: no public emails or phone numbers.</p>
+        Contact is relay-only: no public emails or phone numbers. Room-wanted posts are held
+        for moderation too, contact details in posts are rejected, contact details in relay
+        messages are removed before delivery, and three reports demote a listing or wanted
+        post back to the moderation queue.</p>
       <h2>Privacy policy (draft)</h2>
       <p>Draft for Eb/legal approval before any launch — not legal advice. Phase 1 dev stores data locally
         only. Production intent: collect the minimum needed to run listings and relay messages; poster

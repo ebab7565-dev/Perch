@@ -1,0 +1,103 @@
+/**
+ * Repository adapter interface + adapters (auth/DB readiness, code only).
+ *
+ * - JsonFileRepository: labelled DEV-ONLY persistence so the local loop runs
+ *   without hosted accounts. No auth, no encryption, single process. Never
+ *   use for real users.
+ * - MemoryRepository: tests.
+ * - PostgresRepository: stub that throws not-configured. The schema/RLS
+ *   lives in packages/db/migrations; wiring a real client needs Eb-approved
+ *   hosting/accounts/spend, so this deliberately cannot half-work.
+ *
+ * Selection is explicit (PERCH_REPOSITORY) and production mode fails loud
+ * via env validation instead of silently using dev storage.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { ListingRecord, WantedPost } from "@perch/core";
+import { assertProductionEnv, isProductionMode, type EnvMap } from "./env";
+
+export interface AuditEntry {
+  id: string; at: string; actor: string; event: string;
+  listingId?: string; targetType?: "listing" | "wanted"; targetId?: string; detail?: string;
+}
+export interface Enquiry {
+  id: string; listingId: string; message: string; replyToRelay: string; at: string;
+  status: "queued_dev_no_email_sent"; contactDetailsScrubbed?: boolean;
+}
+export interface Report {
+  id: string; targetType: "listing" | "wanted"; targetId: string;
+  /** Back-compat alias for listing reports. */
+  listingId?: string; reason: string; at: string;
+}
+export interface TokenRecord { listingId: string; tokenHash: string; expiresAt: string; usedAt?: string; }
+export interface DbShape {
+  listings: ListingRecord[]; wanted: WantedPost[]; audit: AuditEntry[];
+  enquiries: Enquiry[]; reports: Report[]; tokens: TokenRecord[];
+  posterContacts: Record<string, string>; rate: Record<string, number[]>;
+}
+export const emptyDb = (): DbShape => ({
+  listings: [], wanted: [], audit: [], enquiries: [], reports: [], tokens: [],
+  posterContacts: {}, rate: {},
+});
+
+/** The adapter contract the store depends on. Async Postgres implementation
+ *  will widen this to Promise<DbShape> behind the same method names. */
+export interface PerchRepository {
+  readonly kind: "dev-json" | "memory" | "postgres";
+  load(): DbShape;
+  save(db: DbShape): void;
+}
+/** Back-compat name used by store.ts/tests. */
+export type Repository = PerchRepository;
+
+export class MemoryRepository implements PerchRepository {
+  readonly kind = "memory" as const;
+  private db = emptyDb();
+  load(): DbShape { return structuredClone(this.db); }
+  save(db: DbShape): void { this.db = structuredClone(db); }
+}
+
+export class JsonFileRepository implements PerchRepository {
+  readonly kind = "dev-json" as const;
+  constructor(
+    private path = process.env.PERCH_DEV_STORE ?? join(process.cwd(), ".perch-dev", "store.json"),
+  ) {}
+  load(): DbShape {
+    if (!existsSync(this.path)) return emptyDb();
+    try {
+      const parsed = JSON.parse(readFileSync(this.path, "utf8")) as Partial<DbShape>;
+      return { ...emptyDb(), ...parsed };
+    } catch { return emptyDb(); }
+  }
+  save(db: DbShape): void {
+    mkdirSync(dirname(this.path), { recursive: true });
+    writeFileSync(this.path, JSON.stringify(db, null, 2));
+  }
+}
+/** Back-compat alias. */
+export const FileRepository = JsonFileRepository;
+
+export class PostgresRepository implements PerchRepository {
+  readonly kind = "postgres" as const;
+  constructor(private connectionString?: string) {}
+  private notConfigured(): never {
+    throw new Error(
+      this.connectionString
+        ? "postgres_not_configured: Postgres adapter is a stub until Eb approves hosting/accounts; " +
+          "schema/RLS is in packages/db/migrations. Refusing to pretend persistence works."
+        : "postgres_not_configured: DATABASE_URL is not set (name only; see .env.example).",
+    );
+  }
+  load(): DbShape { return this.notConfigured(); }
+  save(_db: DbShape): void { this.notConfigured(); }
+}
+
+export function selectRepository(env: EnvMap = process.env): PerchRepository {
+  assertProductionEnv(env); // fail loud in production mode, names only
+  const choice = env.PERCH_REPOSITORY;
+  if (choice === "memory") return new MemoryRepository();
+  if (choice === "postgres" || isProductionMode(env))
+    return new PostgresRepository(env.DATABASE_URL);
+  return new JsonFileRepository(env.PERCH_DEV_STORE);
+}

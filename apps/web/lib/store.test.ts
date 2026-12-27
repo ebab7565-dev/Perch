@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ListingInput } from "@perch/core";
 import { MemoryRepository, confirmRightsHolder, devModerationAllowed, expireStale, listWanted, moderate,
-  moderationQueue, postWanted, publicSearch, reconfirm, reportListing, saveCapture,
+  moderateWanted, moderationQueue, postWanted, publicSearch, reconfirm, reportListing, reportWanted, saveCapture,
   sendEnquiry, setRepository, submitListing } from "./store";
 const input: ListingInput = { title:"Sunny room near Clayton station", suburb:"Clayton", campusSlug:"monash-clayton",
   type:"room", rentPerWeek:250, billsIncluded:false, estimatedBillsPerWeek:30, bond:1000,
@@ -60,13 +60,57 @@ describe("phase1 loop: submission -> moderation -> publish -> search -> expire",
     expect(publicSearch({}).map(l=>l.id)).toEqual([cap.listing!.id]);
     expect(saveCapture(input, false).ok).toBe(false); // attestation required
   });
-  it("wanted board post, match count and expiry", () => {
+  it("wanted board: held for moderation, match count after approval, contact rejected", () => {
     const sub = submitListing(input, "a@example.com").listing!;
     moderate(sub.id, "approve");
     const w = postWanted({ campusSlug:"monash-clayton", suburbs:["Clayton"], maxTrueCost:300, types:["room"] });
     expect(w.ok).toBe(true);
+    expect(w.wanted?.status).toBe("pending_moderation"); // not public yet
+    expect(listWanted("monash-clayton")).toEqual([]);
+    expect(moderationQueue().wantedPending.map(x=>x.id)).toEqual([w.wanted!.id]);
+    expect(moderateWanted(w.wanted!.id, "approve").ok).toBe(true);
     expect(listWanted("monash-clayton")[0]?.matchCount).toBe(1);
     expect(postWanted({ campusSlug:"monash-clayton", suburbs:[], maxTrueCost:300, types:[], notes:"call 0412 345 678" }).ok).toBe(false);
+    expect(postWanted({ campusSlug:"monash-clayton", suburbs:[], maxTrueCost:300, types:[], notes:"email me at a@b.com" }).ok).toBe(false);
+    expect(postWanted({ campusSlug:"monash-clayton", suburbs:[], maxTrueCost:300, types:[], notes:"reach me: sam at gmail dot com" }).ok).toBe(false);
+  });
+  it("wanted reject/remove and report demotion mirror listings", () => {
+    const w = postWanted({ campusSlug:"monash-clayton", suburbs:["Clayton"], maxTrueCost:300, types:["room"] }).wanted!;
+    expect(moderateWanted(w.id, "reject").wanted?.status).toBe("rejected");
+    expect(listWanted("monash-clayton")).toEqual([]);
+    const w2 = postWanted({ campusSlug:"monash-clayton", suburbs:["Oakleigh"], maxTrueCost:320, types:["room"] }).wanted!;
+    moderateWanted(w2.id, "approve");
+    expect(listWanted("monash-clayton")).toHaveLength(1);
+    reportWanted(w2.id, "spam call 0412 345 678", "wr1");
+    reportWanted(w2.id, "spam", "wr2");
+    expect(listWanted("monash-clayton")).toHaveLength(1);
+    reportWanted(w2.id, "spam", "wr3"); // third report demotes to queue
+    expect(listWanted("monash-clayton")).toEqual([]);
+    expect(moderationQueue().wantedPending.map(x=>x.id)).toContain(w2.id);
+    // report reason was scrubbed before storage
+    expect(JSON.stringify(moderationQueue().reports)).not.toContain("0412");
+    expect(moderateWanted(w2.id, "approve").ok).toBe(true); // resets report count
+    reportWanted(w2.id, "again", "wr4");
+    expect(listWanted("monash-clayton")).toHaveLength(1);
+  });
+  it("enquiry contact details scrubbed; per-listing rate limit bites", () => {
+    const sub = submitListing(input, "poster@example.com").listing!;
+    moderate(sub.id, "approve");
+    const r = sendEnquiry(sub.id, "Hi! Text me on 0412 345 678 or sam@example.com please", "student@example.com", "e1");
+    expect(r.ok).toBe(true);
+    expect(r.scrubbed).toBe(true);
+    expect(sendEnquiry(sub.id, "short", "student@example.com", "e1").errors).toContain("message_too_short");
+    expect(sendEnquiry(sub.id, "A perfectly fine enquiry message", "not-an-email", "e1").ok).toBe(false);
+    // Per listing+key limit is 5/hour: e1 has used 3 attempts above that
+    // passed the rate check; two more pass, the next is limited even though
+    // the global per-key limit (20) is nowhere near reached.
+    expect(sendEnquiry(sub.id, "Another fine enquiry message here", "student@example.com", "e1").ok).toBe(true);
+    expect(sendEnquiry(sub.id, "Another fine enquiry message here", "student@example.com", "e1").ok).toBe(true);
+    const limited = sendEnquiry(sub.id, "One enquiry too many for this listing", "student@example.com", "e1");
+    expect(limited.ok).toBe(false);
+    expect(limited.errors).toContain("rate_limited_try_later");
+    // A different key can still enquire about the same listing.
+    expect(sendEnquiry(sub.id, "Fresh enquirer, fine message here", "other@example.com", "e2").ok).toBe(true);
   });
   it("rate limit stub blocks floods", () => {
     let last = { ok: true, errors: [] as string[] };
