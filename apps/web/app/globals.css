@@ -17,25 +17,26 @@ a{color:inherit;text-decoration:none}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,
 textarea:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 
-/* Slim banner: wordmark left, links centre, search/heart icons right. */
-.banner{position:sticky;top:0;z-index:20;height:52px;display:flex;align-items:center;
+/* Banner: wordmark left, links centre, search/heart icons right.
+   Height/logo scaled up ~19% at Eb request (52px -> 62px). */
+.banner{position:sticky;top:0;z-index:20;height:62px;display:flex;align-items:center;
   gap:16px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)}
-.logo{display:inline-flex;gap:8px;align-items:center;font-size:21px;letter-spacing:-.01em}
-.banner nav{display:flex;gap:4px;margin:0 auto;font-size:13px}
-.banner nav a{padding:8px 10px;color:var(--muted);font-weight:500;white-space:nowrap}
+.logo{display:inline-flex;gap:10px;align-items:center;font-size:25px;letter-spacing:-.01em}
+.banner nav{display:flex;gap:4px;margin:0 auto;font-size:14px}
+.banner nav a{padding:12px 12px;color:var(--muted);font-weight:500;white-space:nowrap}
 .banner nav a:hover{color:var(--ink)}
 .bannerIcons{display:inline-flex;gap:4px;margin-left:auto}
-.bannerIcons a{display:grid;place-items:center;width:40px;height:40px;color:var(--ink)}
+.bannerIcons a{display:grid;place-items:center;width:48px;height:48px;color:var(--ink)}
 .bannerIcons a:hover{color:var(--green)}
 
-/* Home: real photo fills the first screen edge to edge; headline and the
-   four-field search sit in a panel anchored lower-left, as workshopped.
-   Post-a-listing link at the bottom; short scroll after. Nothing else. */
-.hero{position:relative;min-height:calc(100svh - 52px);display:flex;flex-direction:column;
-  justify-content:flex-end;background:var(--green-dark);overflow:hidden}
+/* Home: real photo fills the first screen edge to edge; headline panel
+   sits so the four-field search bar is centred in the viewport (Eb tweak),
+   headline/subcopy above it, post-a-listing link at the bottom. */
+.hero{position:relative;min-height:calc(100svh - 62px);display:flex;flex-direction:column;
+  justify-content:flex-start;background:var(--green-dark);overflow:hidden}
 .heroPhoto{object-fit:cover}
 .heroPanel{position:relative;z-index:1;width:min(920px,calc(100% - 48px));
-  margin:0 0 64px 24px;background:var(--paper);border-top:4px solid var(--amber);
+  margin:max(24px,calc(50svh - 252px)) auto 64px;background:var(--paper);border-top:4px solid var(--amber);
   padding:26px 28px 22px}
 .heroPanel h1{margin:0;font-size:clamp(38px,5.4vw,62px);line-height:1.02;
   letter-spacing:-.025em;font-weight:700}
@@ -68,7 +69,7 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outl
 .results{max-width:1152px;margin:auto;padding:36px 28px 56px}
 .pageTitle{font-size:24px;letter-spacing:-.02em;margin:0}
 .searchLayout{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:start}
-.filterRail{position:sticky;top:68px}
+.filterRail{position:sticky;top:78px}
 .railHead{display:flex;justify-content:space-between;align-items:baseline;
   border-bottom:1px solid var(--ink);padding-bottom:8px;font-size:14px}
 .filtersToggle{background:none;border:0;font:inherit;font-weight:700;cursor:pointer;padding:0;color:inherit}
@@ -226,9 +227,9 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap;margin:16px 0;font-size:14px}
   .banner nav{order:3;width:100%;overflow-x:auto;justify-content:space-between;margin:0;
     scrollbar-width:none}
   .banner nav::-webkit-scrollbar{display:none}
-  .banner nav a{padding:10px 4px;font-size:12px}
-  .hero{min-height:calc(100svh - 92px)}
-  .heroPanel{width:calc(100% - 32px);margin:0 0 60px 16px;padding:20px 18px 16px}
+  .banner nav a{padding:12px 4px;font-size:13px}
+  .hero{min-height:calc(100svh - 104px)}
+  .heroPanel{width:calc(100% - 32px);margin:max(20px,calc(50svh - 377px)) auto 60px;padding:20px 18px 16px}
   .searchBar{grid-template-columns:1fr 1fr}
   .searchBar label:nth-child(2){border-right:0}
   .searchBar label{border-bottom:1px solid var(--line)}

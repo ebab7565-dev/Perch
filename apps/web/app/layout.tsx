@@ -23,7 +23,7 @@ export const metadata = {
 export function Logo() {
   return (
     <span className="logo" aria-label="Perch home">
-      <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true">
+      <svg width="40" height="31" viewBox="0 0 34 26" aria-hidden="true">
         <circle cx="15" cy="8" r="5" fill="#e8a33d"/><path d="M19 7l6 2-6 2z" fill="#e8a33d"/>
         <path d="M10 13c3 3 8 3 11 0l-2 5H12z" fill="#e8a33d"/>
         <rect x="3" y="20" width="28" height="4" fill="#176b4a"/>
@@ -33,11 +33,11 @@ export function Logo() {
   );
 }
 const SearchIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
     <circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
 );
 const HeartIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
     <path d="M12 20.5C6 16.5 3 13.3 3 9.6 3 6.8 5.1 4.5 7.8 4.5c1.7 0 3.3.9 4.2 2.3.9-1.4 2.5-2.3 4.2-2.3 2.7 0 4.8 2.3 4.8 5.1 0 3.7-3 6.9-9 10.9Z"/></svg>
 );
 export default function RootLayout({ children }: { children: ReactNode }) {
