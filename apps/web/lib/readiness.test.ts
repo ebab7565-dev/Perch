@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { authorize, canModerate, isSessionValid, moderationAccess, type Session } from "./auth";
-import { assertProductionEnv, validateEnv } from "./env";
+import { assertProductionEnv, isStagingMode, validateEnv } from "./env";
 import {
   JsonFileRepository, MemoryRepository, PostgresRepository, selectRepository,
 } from "./repository";
@@ -81,5 +81,24 @@ describe("repository adapters", () => {
     expect(selectRepository({
       PERCH_PRODUCTION_MODE: "1", DATABASE_URL: "postgres://example", AUTH_SECRET: "x",
     }).kind).toBe("postgres");
+  });
+});
+
+describe("staging preview mode (safe by construction)", () => {
+  it("staging needs no secrets; staging+production together fails loud", () => {
+    expect(isStagingMode({ PERCH_STAGING: "1" })).toBe(true);
+    expect(validateEnv({ PERCH_STAGING: "1" }).ok).toBe(true);
+    const both = validateEnv({ PERCH_STAGING: "1", PERCH_PRODUCTION_MODE: "1",
+      DATABASE_URL: "x", AUTH_SECRET: "y" });
+    expect(both.ok).toBe(false);
+    expect(both.missing.join()).toContain("cannot both be 1");
+  });
+  it("staging forces memory store and kills dev moderation", () => {
+    expect(selectRepository({ PERCH_STAGING: "1" }).kind).toBe("memory");
+    expect(selectRepository({ PERCH_STAGING: "1", PERCH_REPOSITORY: "postgres" }).kind).toBe("memory");
+    expect(moderationAccess({ PERCH_STAGING: "1", PERCH_ALLOW_DEV_MODERATION: "1" }))
+      .toEqual({ allowed: false, via: "none" });
+    expect(validateEnv({ PERCH_STAGING: "1", PERCH_ALLOW_DEV_MODERATION: "1" })
+      .warnings.join()).toContain("ignored in staging");
   });
 });
