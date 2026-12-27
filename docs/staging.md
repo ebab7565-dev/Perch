@@ -27,8 +27,11 @@ A private, free-tier preview of the real site for design review. It is
 
 ## Deploy on Vercel (free Hobby tier, GitHub integration)
 
-No deploy connector is available to the agent and creating an account in
-Eb's name is out of scope, so this is a one-time manual import (~2 min):
+A Vercel connector exists in Muse but is not connected to Eb's account,
+and creating/connecting an account in Eb's name is out of scope for the
+agent. Either connect Vercel in Muse (Connectors → Vercel, or
+https://agent.meta.ai/connectors/connect/vercel) and ask Muse to deploy
+the staging preview, or do this one-time manual import (~2 min):
 
 1. Go to vercel.com → **Add New → Project** → import `ebab7565-dev/Perch`
    (authorize the Vercel GitHub app for that repo only).
