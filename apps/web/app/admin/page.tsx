@@ -7,7 +7,16 @@ export default function AdminPage() {
   if (process.env.PERCH_PRODUCTION_MODE === "1" || process.env.PERCH_STAGING !== "1")
     return <section className="results"><h1>Not available</h1></section>;
   const obs = observations as { title: string; suburb: string; rentPerWeek: number;
-    sourceName: string; sourceUrl: string; checkedAt: string; confidence: string }[];
+    campusSlugs?: string[]; sourceName: string; sourceUrl: string; checkedAt: string; confidence: string }[];
+  const CAMPUSES: [string, string][] = [["monash-clayton","Monash Clayton"],["monash-caulfield","Monash Caulfield"],
+    ["unimelb-parkville","UniMelb Parkville"],["rmit-city","RMIT City"],["deakin-burwood","Deakin Burwood"],
+    ["latrobe-bundoora","La Trobe Bundoora"],["swinburne-hawthorn","Swinburne Hawthorn"]];
+  const median = (xs: number[]) => { const v = [...xs].sort((a,b) => a-b); const m = Math.floor(v.length/2);
+    return v.length ? (v.length % 2 ? v[m]! : (v[m-1]! + v[m]!) / 2) : 0; };
+  const perCampus = CAMPUSES.map(([slug, name]) => {
+    const rows = obs.filter(o => (o.campusSlugs ?? ["monash-clayton"]).includes(slug));
+    return { slug, name, count: rows.length, medianRent: median(rows.map(o => o.rentPerWeek)) };
+  });
   const log = refreshLog as { at: string; imported: number; catalogue: number;
     changes: { key: string; field: string; from: unknown; to: unknown }[] }[];
   return (
@@ -16,10 +25,16 @@ export default function AdminPage() {
       <p className="muted">{obs.length} real-source observations · refresh via
         <code> node scripts/refresh-listings.mjs &lt;file.json|csv&gt;</code> ·
         stale dropped after 21 days, demoted after 7 · see docs/listings-refresh.md</p>
+      <div className="tableWrap"><table className="compareTable">
+        <thead><tr><th>Campus</th><th>Listings serving it</th><th>Median rent/week</th></tr></thead>
+        <tbody>{perCampus.map(c => (
+          <tr key={c.slug}><td>{c.name}</td><td>{c.count}</td><td>${c.medianRent}</td></tr>))}
+        </tbody></table></div>
+      <p className="muted small">A place can serve two campuses, so campus counts sum to more than {obs.length}.</p>
       {obs.map((o, i) => (
         <article key={i} className="previewBox">
           <h3>{o.title}</h3>
-          <p>{o.suburb} · ${o.rentPerWeek}/week · {o.sourceName} · checked {o.checkedAt.slice(0,10)} ·
+          <p>{o.suburb} · {(o.campusSlugs ?? ["monash-clayton"]).join(", ")} · ${o.rentPerWeek}/week · {o.sourceName} · checked {o.checkedAt.slice(0,10)} ·
             {" "}{o.confidence} confidence · <a href={o.sourceUrl} target="_blank" rel="noopener noreferrer">source</a></p>
         </article>
       ))}

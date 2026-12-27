@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { publicSearch, submitListing } from "../../../lib/store";
-import { seedListings, stagingObservations } from "../../data";
+import { seedListings, stagingObservations, stagingObservationsForCampus } from "../../data";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const p = new URL(req.url).searchParams;
   const prod = process.env.PERCH_PRODUCTION_MODE === "1";
   const staging = process.env.PERCH_STAGING === "1";
+  const catalogue = [...seedListings, ...(p.get("campus")
+    ? stagingObservationsForCampus(p.get("campus")!) : stagingObservations)];
   const listings = publicSearch({
     campusSlug: p.get("campus") ?? undefined, suburb: p.get("q") ?? undefined,
     type: (p.get("type") as never) ?? undefined,
@@ -16,8 +18,16 @@ export async function GET(req: Request) {
     sort: (p.get("sort") as never) ?? undefined,
     includeIllustrative: !prod && p.get("illustrative") === "1",
     includeStagingObservations: !prod && staging,
-  }, [...seedListings, ...stagingObservations]);
-  return NextResponse.json({ listings, illustrativeIncluded: !prod && p.get("illustrative") === "1",
+  }, catalogue);
+  // Price-context sample: the UNFILTERED campus set (same gates), compact.
+  // Percentile vs filtered results would be biased and mislabelled.
+  const priceSample = p.get("campus") ? publicSearch({
+    campusSlug: p.get("campus")!, includeStagingObservations: !prod && staging,
+  }, catalogue).map(l => ({ type: l.type, campusSlug: l.campusSlug,
+    campusSlugs: l.campusSlugs, illustrative: l.illustrative,
+    rentPerWeek: l.rentPerWeek, billsIncluded: l.billsIncluded,
+    estimatedBillsPerWeek: l.estimatedBillsPerWeek })) : [];
+  return NextResponse.json({ listings, priceSample, illustrativeIncluded: !prod && p.get("illustrative") === "1",
     stagingObservationsIncluded: !prod && staging,
     realSourceCount: listings.filter(l => l.observationKind === "public_source").length });
 }

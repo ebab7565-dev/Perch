@@ -61,7 +61,7 @@ describe("POC design parity contracts", () => {
   });
   it("search has filter rail, chips, four sorts, no campus selector", () => {
     const search = read("search/page.tsx");
-    for (const s of ["filterRail", "More filters", "chips", "Best value (cost + commute)",
+    for (const s of ["filterRail", "Refine: dates, lease, household", "chips", "Best value (cost + commute)",
       "True weekly cost, low first", "PT time to campus, fastest first", "Freshest first"])
       expect(search).toContain(s);
     expect(search).not.toContain("<label>Campus");

@@ -33,6 +33,8 @@ export interface GtfsDataset {
 export const PTV_ATTRIBUTION =
   "Public transport timetable data: Public Transport Victoria (PTV) GTFS Schedule, " +
   "licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).";
+export const PT_ROUGH_LABEL =
+  "PT time is a rough estimate from suburb-to-campus distance (walk + wait + ride), not live PTV data.";
 export const PT_ESTIMATE_LABEL =
   "PT time is an estimate from a fixture timetable (walk + wait + ride), not live PTV data.";
 
@@ -44,7 +46,7 @@ const WALK_KMH = 5;
 
 export interface CommuteEstimate {
   minutes: number; mode: string; nearestStop?: string;
-  basis: "estimate_fixture_timetable" | "estimate_stop_distance_frequency" | "ptv_gtfs";
+  basis: "estimate_fixture_timetable" | "estimate_stop_distance_frequency" | "estimate_rough_distance" | "ptv_gtfs";
   attribution: string; label: string;
   walkMinutes: number; waitMinutes: number; rideMinutes: number;
   distanceKm?: number; routeShortName?: string; headwaySecs?: number;
@@ -132,7 +134,8 @@ export function estimateFromStop(input: {
     minutes: Math.round(walkMinutes + waitMinutes + rideMinutes),
     mode: input.mode, nearestStop: input.nearestStop, basis,
     attribution: PTV_ATTRIBUTION,
-    label: basis === "ptv_gtfs" ? "PT time from PTV GTFS timetable." : PT_ESTIMATE_LABEL,
+    label: basis === "ptv_gtfs" ? "PT time from PTV GTFS timetable."
+      : basis === "estimate_rough_distance" ? PT_ROUGH_LABEL : PT_ESTIMATE_LABEL,
     walkMinutes: Math.round(walkMinutes * 10) / 10,
     waitMinutes: Math.round(waitMinutes * 10) / 10,
     rideMinutes,
@@ -246,10 +249,7 @@ export function estimateForSuburb(suburb: string, campusSlug = "monash-clayton")
   const corridor = campusSlug === "monash-clayton"
     ? CORRIDORS.find(c => c.suburb.toLowerCase() === key)
     : undefined;
-  if (!corridor) {
-    const rough = estimateCommute(10, 2);
-    return { ...rough, mode: "PT (rough est.)", nearestStop: undefined };
-  }
+  if (!corridor) return roughEstimateForSuburb(suburb, campusSlug);
   const tripId = `fixture-trip-${corridor.stopId}`;
   const ride = rideMinutesBetween(FIXTURE_GTFS, tripId, corridor.stopId, CAMPUS_STOP.stop_id)
     ?? corridor.rideMinutes;
@@ -265,4 +265,80 @@ export function estimateForSuburb(suburb: string, campusSlug = "monash-clayton")
     routeShortName: corridor.routeShortName,
     basis: "estimate_fixture_timetable",
   });
+}
+
+// ---------------------------------------------------------------------------
+// Multi-campus rough estimates. Campus + suburb centroid coordinates
+// (approximate, for distance only). Model: walk 5 min to stop + wait by
+// campus service frequency + ride at ~2.6 min/km, or walk-only under
+// 0.9 km. Labelled rough everywhere; Clayton fixture corridors above stay
+// the more precise path for that campus. Replace with PTV GTFS when approved.
+// ---------------------------------------------------------------------------
+export const CAMPUS_COORDS: Record<string, { lat: number; lng: number; name: string }> = {
+  "monash-clayton": { lat: -37.9105, lng: 145.1347, name: "Monash Clayton" },
+  "monash-caulfield": { lat: -37.8769, lng: 145.0453, name: "Monash Caulfield" },
+  "unimelb-parkville": { lat: -37.7964, lng: 144.9612, name: "UniMelb Parkville" },
+  "rmit-city": { lat: -37.8079, lng: 144.9633, name: "RMIT City" },
+  "deakin-burwood": { lat: -37.8473, lng: 145.1146, name: "Deakin Burwood" },
+  "latrobe-bundoora": { lat: -37.7215, lng: 145.0475, name: "La Trobe Bundoora" },
+  "swinburne-hawthorn": { lat: -37.8222, lng: 145.0382, name: "Swinburne Hawthorn" },
+};
+/** Approximate suburb centroids for every suburb in the staging catalogue
+ *  plus fixture-corridor suburbs. Distance sanity only, not addresses. */
+export const SUBURB_COORDS: Record<string, { lat: number; lng: number }> = {
+  "ashwood": { lat: -37.867, lng: 145.099 }, "box hill": { lat: -37.819, lng: 145.125 },
+  "box hill south": { lat: -37.835, lng: 145.118 }, "brunswick": { lat: -37.767, lng: 144.960 },
+  "bundoora": { lat: -37.703, lng: 145.062 }, "burwood": { lat: -37.850, lng: 145.108 },
+  "burwood east": { lat: -37.855, lng: 145.140 }, "camberwell": { lat: -37.826, lng: 145.058 },
+  "carlton": { lat: -37.800, lng: 144.967 }, "carnegie": { lat: -37.886, lng: 145.058 },
+  "caulfield east": { lat: -37.878, lng: 145.052 }, "caulfield north": { lat: -37.872, lng: 145.023 },
+  "caulfield south": { lat: -37.895, lng: 145.025 }, "chadstone": { lat: -37.886, lng: 145.083 },
+  "clayton": { lat: -37.915, lng: 145.121 }, "clayton south": { lat: -37.935, lng: 145.115 },
+  "elsternwick": { lat: -37.883, lng: 145.003 }, "glen waverley": { lat: -37.879, lng: 145.163 },
+  "greensborough": { lat: -37.703, lng: 145.103 }, "hawthorn": { lat: -37.822, lng: 145.035 },
+  "hawthorn east": { lat: -37.830, lng: 145.055 }, "huntingdale": { lat: -37.906, lng: 145.102 },
+  "kensington": { lat: -37.794, lng: 144.927 }, "kew east": { lat: -37.795, lng: 145.055 },
+  "kingsbury": { lat: -37.725, lng: 145.075 }, "lalor": { lat: -37.665, lng: 145.012 },
+  "malvern east": { lat: -37.875, lng: 145.065 }, "melbourne cbd": { lat: -37.814, lng: 144.963 },
+  "mount waverley": { lat: -37.877, lng: 145.122 }, "mulgrave": { lat: -37.926, lng: 145.165 },
+  "north melbourne": { lat: -37.803, lng: 144.943 }, "northcote": { lat: -37.770, lng: 145.000 },
+  "notting hill": { lat: -37.898, lng: 145.128 }, "oakleigh": { lat: -37.899, lng: 145.088 },
+  "oakleigh east": { lat: -37.908, lng: 145.108 }, "parkville": { lat: -37.784, lng: 144.951 },
+  "prahran": { lat: -37.850, lng: 144.993 }, "preston": { lat: -37.740, lng: 145.010 },
+  "reservoir": { lat: -37.718, lng: 145.000 }, "richmond": { lat: -37.818, lng: 145.000 },
+  "springvale": { lat: -37.950, lng: 145.153 }, "springvale south": { lat: -37.975, lng: 145.145 },
+  "st kilda east": { lat: -37.862, lng: 144.995 }, "thornbury": { lat: -37.755, lng: 145.005 },
+  "west melbourne": { lat: -37.807, lng: 144.935 },
+};
+const CAMPUS_PT: Record<string, { mode: string; waitMinutes: number }> = {
+  "monash-clayton": { mode: "Bus (rough est.)", waitMinutes: 7 },
+  "monash-caulfield": { mode: "Train/tram (rough est.)", waitMinutes: 4 },
+  "unimelb-parkville": { mode: "Tram (rough est.)", waitMinutes: 4 },
+  "rmit-city": { mode: "Tram/train (rough est.)", waitMinutes: 4 },
+  "deakin-burwood": { mode: "Tram/bus (rough est.)", waitMinutes: 6 },
+  "latrobe-bundoora": { mode: "Tram/bus (rough est.)", waitMinutes: 6 },
+  "swinburne-hawthorn": { mode: "Train/tram (rough est.)", waitMinutes: 4 },
+};
+export function roughEstimateForSuburb(suburb: string, campusSlug = "monash-clayton"): CommuteEstimate {
+  const campus = CAMPUS_COORDS[campusSlug] ?? CAMPUS_COORDS["monash-clayton"]!;
+  const pt = CAMPUS_PT[campusSlug] ?? CAMPUS_PT["monash-clayton"]!;
+  const coord = SUBURB_COORDS[suburb.toLowerCase().trim()];
+  if (!coord) {
+    // Unknown suburb: honest low-confidence placeholder, never precise.
+    const rough = estimateCommute(10, 2);
+    return { ...rough, mode: "PT (rough est.)", basis: "estimate_rough_distance",
+      label: PT_ROUGH_LABEL, confidence: "rough", nearestStop: undefined };
+  }
+  const distanceKm = Math.round(haversineKm(coord, campus) * 10) / 10;
+  if (distanceKm <= 0.9) {
+    const walk = Math.max(3, Math.round((distanceKm / WALK_KMH) * 60));
+    return { minutes: walk, mode: "Walk (rough est.)", basis: "estimate_rough_distance",
+      attribution: PTV_ATTRIBUTION, label: PT_ROUGH_LABEL, walkMinutes: walk,
+      waitMinutes: 0, rideMinutes: 0, distanceKm, confidence: "rough" };
+  }
+  const walkMinutes = 5, waitMinutes = pt.waitMinutes;
+  const rideMinutes = Math.round(distanceKm * 2.6 + 2);
+  return { minutes: walkMinutes + waitMinutes + rideMinutes, mode: pt.mode,
+    basis: "estimate_rough_distance", attribution: PTV_ATTRIBUTION, label: PT_ROUGH_LABEL,
+    walkMinutes, waitMinutes, rideMinutes, distanceKm, confidence: "rough" };
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TYPE_LABELS, trueWeeklyCost, validateListing, type ListingType } from "@perch/core";
 
 export default function PostPage() {
@@ -10,11 +10,25 @@ export default function PostPage() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [preview, setPreview] = useState(false); const [result, setResult] = useState("");
   const [attempted, setAttempted] = useState(false); const [submitting, setSubmitting] = useState(false);
+  const [demand, setDemand] = useState<{ count: number; medianBudget: number | null; label: string } | null>(null);
   const set = (k: string, val: unknown) => setV(p => ({ ...p, [k]: val }));
   const listing = { ...v, householdCount: v.householdCount === "" ? undefined : Number(v.householdCount),
     ageRange: v.ageRange || undefined, genderSplit: (v.genderSplit || undefined) as never,
     rightsStatus: "rights_holder_supplied" as const, lastConfirmedAt: new Date().toISOString(), photoNames: photos };
   const errors = validateListing(listing as never);
+  // Wanted-match preview: aggregate demand only, refreshed as the form changes.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      const p = new URLSearchParams({ preview: "1", campus: v.campusSlug, type: v.type,
+        trueCost: String(trueWeeklyCost(listing)), leaseWeeks: String(v.leaseWeeks) });
+      if (v.availableFrom) p.set("availableFrom", v.availableFrom);
+      fetch(`/api/wanted?${p}`, { signal: ctrl.signal }).then(r => r.json())
+        .then(d => setDemand(d.demand ?? null)).catch(() => { /* preview is optional */ });
+    }, 400);
+    return () => { clearTimeout(t); ctrl.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.campusSlug, v.type, v.rentPerWeek, v.billsIncluded, v.estimatedBillsPerWeek, v.availableFrom, v.leaseWeeks]);
   const submit = async () => {
     setAttempted(true);
     if (submitting || errors.length > 0 || !v.posterContact.includes("@")) return;
@@ -66,6 +80,12 @@ export default function PostPage() {
         <label>Your email for relay + reconfirm (never public)<input type="email" value={v.posterContact} onChange={e=>set("posterContact",e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={v.rightToListDeclared} onChange={e=>set("rightToListDeclared",e.target.checked)} />
           I declare I have the right to list this place and the details are accurate.</label>
+      <div className="featureBox demandBox" aria-live="polite">
+        <h4>Demand for a place like this</h4>
+        <p>{demand ? demand.label : "Checking published room-wanted posts…"}</p>
+        {demand?.medianBudget != null && (
+          <p className="muted small">Median budget of matching seekers: ${demand.medianBudget}/week true cost.</p>)}
+      </div>
       {attempted && errors.length > 0 && <p className="warn">Please fix: {errors.map(e => e.replaceAll("_", " ")).join(", ")}.</p>}
       <div className="postActions">
         <button type="button" onClick={() => setPreview(!preview)}>Preview</button>

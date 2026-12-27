@@ -7,7 +7,17 @@ export const LISTING_TYPES: ListingType[] = ["room","sublet","lease_transfer","s
 export const TYPE_LABELS: Record<ListingType,string> = { room:"Room", sublet:"Sublet", lease_transfer:"Lease transfer", studio:"Studio", whole_property:"Whole property", homestay:"Homestay" };
 
 export interface ListingInput {
-  title: string; suburb: string; campusSlug?: string; type: ListingType;
+  title: string; suburb: string; campusSlug?: string;
+  /** All campuses this place serves (staging observations may serve two).
+   *  campusSlug stays the primary/display campus for direct listings. */
+  campusSlugs?: string[]; type: ListingType;
+  /** Free-text minimum stay as stated at source, e.g. "Minimum 6 months".
+   *  Parsed conservatively by parseMinStay; never invented. */
+  minStay?: string;
+  /** True when the source did not say whether bills are included. */
+  billsUnknown?: boolean;
+  /** True when estimatedBillsPerWeek came from the source, not our default. */
+  billsEstimateStated?: boolean;
   rentPerWeek: number; billsIncluded: boolean; estimatedBillsPerWeek?: number;
   bond?: number; availableFrom?: string; leaseWeeks?: number;
   bedrooms?: number; bathrooms?: number; housemates?: number;
@@ -24,7 +34,7 @@ export interface ListingRecord extends ListingInput {
   /** How ptMinutes was derived, e.g. fixture timetable estimate vs real GTFS. */
   ptBasis?: string; ptWalkMinutes?: number; ptWaitMinutes?: number; ptRideMinutes?: number;
   /** Accuracy labelling for staging observations (real-source vs illustrative). */
-  sourceName?: string; sourceCheckedAt?: string;
+  sourceName?: string; sourceCheckedAt?: string; observationNotes?: string;
   confidence?: "high" | "medium" | "low";
   observationKind?: "illustrative" | "public_source" | "direct" | "partner";
 }
@@ -149,6 +159,12 @@ export function findDuplicate(candidate: ListingInput, existing: ListingRecord[]
   }
   return best;
 }
+/** A listing serves a campus if listed in campusSlugs, else its primary. */
+export function servesCampus(l: Pick<ListingInput,"campusSlug"|"campusSlugs">, campusSlug: string): boolean {
+  return l.campusSlugs?.length ? l.campusSlugs.includes(campusSlug) : l.campusSlug === campusSlug;
+}
+export const CAMPUS_SLUGS = ["monash-clayton","monash-caulfield","unimelb-parkville",
+  "rmit-city","deakin-burwood","latrobe-bundoora","swinburne-hawthorn"] as const;
 export interface SearchFilters {
   campusSlug?: string; suburb?: string; type?: ListingType | "any"; maxTrueCost?: number;
   availableBy?: string; minLeaseWeeks?: number; household?: string; includeIllustrative?: boolean;
@@ -157,14 +173,37 @@ export interface SearchFilters {
   includeStagingObservations?: boolean;
   sort?: "value" | "cost" | "pt" | "freshest";
 }
-export function checkedDaysAgo(l: Pick<ListingRecord,"sourceCheckedAt"|"lastConfirmedAt">, now = new Date()): number {
+/** Age of the source page itself at check time, when the observation notes
+ *  record it ("Crawl 18 days old", "Page crawl was 26 days old at check").
+ *  A page crawled weeks before we read it is not "checked today" fresh:
+ *  freshness, ranking demotion and labels must count from the crawl. */
+export function sourceCrawlAgeDays(l: Pick<ListingRecord,"observationNotes">): number {
+  const m = (l.observationNotes ?? "").match(/crawl(?: was)? (\d+) days? old/i);
+  return m ? Number(m[1]) : 0;
+}
+export function checkedDaysAgo(
+  l: Pick<ListingRecord,"sourceCheckedAt"|"lastConfirmedAt"|"observationNotes">,
+  now = new Date()): number {
   const t = new Date(l.sourceCheckedAt ?? l.lastConfirmedAt).getTime();
-  return Number.isFinite(t) ? Math.max(0, Math.floor((now.getTime() - t) / 86_400_000)) : 999;
+  return Number.isFinite(t)
+    ? Math.max(0, Math.floor((now.getTime() - t) / 86_400_000)) + sourceCrawlAgeDays(l)
+    : 999;
+}
+/** Freshness score counting source-crawl age, so the number on the card
+ *  agrees with the stale label beside it. */
+export function freshnessScoreFor(
+  l: Pick<ListingRecord,"sourceCheckedAt"|"lastConfirmedAt"|"observationNotes">,
+  now = new Date()): number {
+  const days = checkedDaysAgo(l, now);
+  return days >= 999 ? 0 : Math.max(0, Math.round(100 * Math.exp(-days / 7)));
 }
 export function accuracyLabel(l: ListingRecord, now = new Date()): string {
   if (l.illustrative || l.observationKind === "illustrative") return "Illustrative — not a real listing";
   const days = checkedDaysAgo(l, now);
-  const when = days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days} days ago`;
+  const crawl = sourceCrawlAgeDays(l);
+  const when = crawl > 0
+    ? `source page already ${crawl} days old when checked`
+    : days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days} days ago`;
   const stale = days > 7 ? " · stale, recheck needed" : "";
   return `${l.sourceName ?? "Public source"} · ${when} · ${l.confidence ?? "medium"} confidence${stale}`;
 }
@@ -176,7 +215,7 @@ export function searchListings(listings: ListingRecord[], f: SearchFilters, now 
           l.status === "published" && !isExpired(l.lastConfirmedAt, l.type, now))) return false;
     if (l.illustrative) { if (!f.includeIllustrative || l.status !== "published") return false; }
     else if (l.status !== "published" || isExpired(l.lastConfirmedAt, l.type, now)) return false;
-    if (f.campusSlug && l.campusSlug && l.campusSlug !== f.campusSlug) return false;
+    if (f.campusSlug && !servesCampus(l, f.campusSlug)) return false;
     if (q && !l.suburb.toLowerCase().includes(q) && !l.title.toLowerCase().includes(q)) return false;
     if (f.type && f.type !== "any" && l.type !== f.type) return false;
     if (f.maxTrueCost && trueWeeklyCost(l) > f.maxTrueCost) return false;
@@ -236,4 +275,227 @@ export function rateLimitAllows(timestamps: number[], nowMs: number, limit: numb
 }
 export function reconfirmTokenUsable(record: { expiresAt: string; usedAt?: string }, now = new Date()): boolean {
   return !record.usedAt && now.getTime() <= new Date(record.expiresAt).getTime();
+}
+
+// ---------------------------------------------------------------------------
+// Sprint features (2026-12-27): what's-missing/ask-the-poster, semester
+// total + move-in cash, date-fit, price context + freshness, wanted-match
+// preview. All pure functions over data Perch already holds. Unknowns stay
+// unknown: ranges and "not stated", never a faked precise number.
+// ---------------------------------------------------------------------------
+
+export interface MissingField { key: string; label: string; question: string; }
+/** Fields a student needs that this listing does not state. */
+export function missingFields(l: ListingRecord): MissingField[] {
+  const out: MissingField[] = [];
+  const add = (key: string, label: string, question: string) => out.push({ key, label, question });
+  if (l.billsUnknown) add("bills", "Whether bills are included",
+    "Are bills (electricity, gas, water, internet) included in the rent, and if not, roughly what do they cost per week?");
+  else if (!l.billsIncluded && !l.billsEstimateStated) add("bills", "Bills cost per week",
+    "Bills aren't included — roughly what do they cost per week?");
+  if (l.bond === undefined) add("bond", "Bond amount", "How much is the bond, and is it lodged with the RTBA?");
+  if (!l.availableFrom) add("availableFrom", "Available-from date", "What date is the place available from?");
+  if (!l.leaseWeeks && !l.minStay) add("lease", "Minimum stay / lease length",
+    "What is the minimum stay, and is there a fixed end date?");
+  if (l.bedrooms === undefined) add("bedrooms", "Bedrooms in the property", "How many bedrooms does the property have in total?");
+  if (l.bathrooms === undefined) add("bathrooms", "Bathrooms", "How many bathrooms are there, and would I share one?");
+  if ((l.type === "room" || l.type === "sublet" || l.type === "homestay") && l.householdCount === undefined)
+    add("household", "Who lives there", "How many people live there now, and are they students?");
+  if (l.furnished === undefined) add("furnished", "Furnished or not", "Is the room furnished (bed, desk, wardrobe)?");
+  if ((l.type === "sublet" || l.type === "lease_transfer") &&
+      (l.consentStatus === "not_asked" || l.consentStatus === "unsure"))
+    add("consent", "Landlord/agent consent", "Has the landlord or agent agreed to the sublet/transfer?");
+  return out;
+}
+/** Copyable enquiry text. No messaging backend; student pastes it at source. */
+export function enquiryText(l: ListingRecord): string {
+  const missing = missingFields(l);
+  const lines = [
+    `Hi, I'm interested in your ${TYPE_LABELS[l.type].toLowerCase()} in ${l.suburb} ($${l.rentPerWeek}/week) listed via Perch.`,
+    "Is it still available? Could I arrange an inspection?",
+  ];
+  if (missing.length) {
+    lines.push("A few things the listing didn't state:");
+    for (const m of missing) lines.push(`- ${m.question}`);
+  }
+  lines.push("Thanks!");
+  return lines.join("\n");
+}
+
+export interface StayCost {
+  weeks: number; weeklyLow: number; weeklyHigh: number;
+  totalLow: number; totalHigh: number;
+  /** Bond (refundable) + first 2 weeks' rent, the usual upfront ask. */
+  upfrontLow: number; upfrontHigh: number | null; // null = bond not stated
+  bondKnown: boolean; billsKnown: boolean; notes: string[];
+}
+export const STAY_WEEK_OPTIONS = [13, 26, 39, 52] as const;
+/** Semester total + move-in cash. Bond is refundable and excluded from the
+ *  stay total. Unknown bills become a range, never a point estimate. */
+export function stayCost(l: Pick<ListingRecord,
+  "rentPerWeek"|"billsIncluded"|"billsUnknown"|"billsEstimateStated"|"estimatedBillsPerWeek"|"bond">,
+  weeks: number): StayCost {
+  const notes: string[] = [];
+  let billsLow = 0, billsHigh = 0, billsKnown = true;
+  if (l.billsUnknown) { billsLow = 0; billsHigh = 50; billsKnown = false;
+    notes.push("Bills not stated: range assumes $0–$50/week."); }
+  else if (l.billsIncluded) notes.push("Bills included in rent.");
+  else if (l.billsEstimateStated && l.estimatedBillsPerWeek !== undefined) {
+    billsLow = billsHigh = l.estimatedBillsPerWeek;
+    notes.push(`Bills estimated at $${l.estimatedBillsPerWeek}/week by the source.`);
+  } else { billsLow = 20; billsHigh = 50; billsKnown = false;
+    notes.push("Bills extra, amount not stated: range assumes $20–$50/week."); }
+  const weeklyLow = l.rentPerWeek + billsLow, weeklyHigh = l.rentPerWeek + billsHigh;
+  const bondKnown = l.bond !== undefined;
+  if (!bondKnown) notes.push("Bond not stated — ask before budgeting move-in cash.");
+  notes.push("Bond is refundable and excluded from the stay total. Upfront assumes bond + first 2 weeks' rent.");
+  return { weeks, weeklyLow, weeklyHigh,
+    totalLow: weeklyLow * weeks, totalHigh: weeklyHigh * weeks,
+    upfrontLow: 2 * l.rentPerWeek + (l.bond ?? 0),
+    upfrontHigh: bondKnown ? 2 * l.rentPerWeek + (l.bond ?? 0) : null,
+    bondKnown, billsKnown, notes };
+}
+
+export interface MinStay { minWeeks: number | null; endDate: string | null; flexible: boolean; }
+/** Conservative parse of free-text minimum stay. "Preferred", trimester and
+ *  waitlist wording return unknown rather than a guessed number. */
+export function parseMinStay(l: Pick<ListingRecord,"minStay"|"leaseWeeks"|"availableFrom">): MinStay {
+  const text = (l.minStay ?? "").trim();
+  let endDate: string | null = null;
+  const endMatch = text.match(/\b(?:to|until|ends?)\s+(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})/i);
+  if (endMatch) {
+    const months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+    const m = months.indexOf(endMatch[2]!.slice(0, 3).toLowerCase()) + 1;
+    endDate = `${endMatch[3]}-${String(m).padStart(2, "0")}-${String(Number(endMatch[1])).padStart(2, "0")}`;
+  }
+  if (!endDate && l.leaseWeeks && l.availableFrom && Number.isFinite(Date.parse(l.availableFrom)))
+    endDate = new Date(Date.parse(l.availableFrom) + l.leaseWeeks * 7 * 86_400_000).toISOString().slice(0, 10);
+  if (/^flexible/i.test(text)) return { minWeeks: 0, endDate, flexible: true };
+  if (/preferred|trimester|waitlist|bookings/i.test(text)) return { minWeeks: null, endDate, flexible: false };
+  const weekOptions = text.match(/([\d,\s]+(?:or\s+\d+)?)\s*weeks/i);
+  if (weekOptions && /,|or/.test(weekOptions[1]!)) {
+    const nums = weekOptions[1]!.match(/\d+/g)?.map(Number) ?? [];
+    if (nums.length) return { minWeeks: Math.min(...nums), endDate, flexible: false };
+  }
+  const range = text.match(/(\d+)\s*[-–]\s*\d+\s*(months?|weeks?)/i);
+  if (range) return { minWeeks: /month/i.test(range[2]!) ? Math.round(Number(range[1]) * 52 / 12) : Number(range[1]),
+    endDate, flexible: false };
+  const single = text.match(/(?:minimum|min\.?|at least)?\s*(\d+)\s*(months?|weeks?)/i);
+  if (single && /minimum|min|at least|^\d/i.test(text))
+    return { minWeeks: /month/i.test(single[2]!) ? Math.round(Number(single[1]) * 52 / 12) : Number(single[1]),
+      endDate, flexible: false };
+  if (l.leaseWeeks) return { minWeeks: l.leaseWeeks, endDate, flexible: false };
+  return { minWeeks: null, endDate, flexible: false };
+}
+
+export type DateFitStatus = "fits" | "ends_early" | "starts_late" | "min_stay_too_long" | "dates_unclear";
+export interface DateFit { status: DateFitStatus; label: string; reason: string; }
+/** Does this place cover the student's dates? Unknown never reads as fits
+ *  for fixed-term types (sublet/transfer) with no stated end date. */
+export function dateFit(l: ListingRecord, moveIn: string, moveOut?: string): DateFit {
+  const unclear = (reason: string): DateFit => ({ status: "dates_unclear", label: "Dates unclear", reason });
+  if (!moveIn || Number.isNaN(Date.parse(moveIn))) return unclear("Enter your move-in date to check.");
+  if (!l.availableFrom) return unclear("Available-from date not stated — ask the poster.");
+  if (l.availableFrom > moveIn) return { status: "starts_late", label: "Starts after your move-in",
+    reason: `Available ${l.availableFrom}, after your ${moveIn} move-in.` };
+  const { minWeeks, endDate } = parseMinStay(l);
+  if (moveOut && !Number.isNaN(Date.parse(moveOut))) {
+    const weeks = (Date.parse(moveOut) - Date.parse(moveIn)) / (7 * 86_400_000);
+    if (endDate && endDate < moveOut) return { status: "ends_early", label: "Ends early",
+      reason: `Stated end ${endDate} is before your ${moveOut} move-out.` };
+    // 1-week tolerance: "6 months" from 15 Feb ends 15 Aug (25.9 weeks).
+    if (minWeeks !== null && weeks < minWeeks - 1) return { status: "min_stay_too_long",
+      label: "Minimum stay longer than your dates",
+      reason: `Minimum stay is about ${minWeeks} weeks; your dates are ${Math.round(weeks)} weeks.` };
+    if (!endDate && (l.type === "sublet" || l.type === "lease_transfer"))
+      return unclear("No end date stated for this fixed-term place — ask the poster.");
+    if (minWeeks === null) return unclear("Minimum stay not stated — ask the poster.");
+    return { status: "fits", label: "Fits your dates",
+      reason: `Available ${l.availableFrom}${endDate ? `, stated end ${endDate}` : ", no end date stated"}.` };
+  }
+  return { status: "fits", label: "Fits your move-in",
+    reason: `Available ${l.availableFrom}. Add a move-out date to check the full stay.` };
+}
+
+export interface PriceContext {
+  n: number; suppressed: boolean; percentile: number | null; median: number | null;
+  outlier: "low" | "high" | null; label: string;
+}
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+/** Compact same-campus sample item for price context. The API sends the
+ *  UNFILTERED campus sample in this shape: percentile vs the user's
+ *  filtered results would be biased (e.g. "cheapest near campus" inside a
+ *  max-$300 search) and mislabelled. */
+export type PriceSampleItem = Pick<ListingRecord,
+  "type"|"campusSlug"|"campusSlugs"|"illustrative"|"rentPerWeek"|"billsIncluded"|"estimatedBillsPerWeek">;
+/** Percentile vs same-campus, same-type sample. Suppressed under n=8:
+ *  a percentile on five listings is false precision. */
+export function priceContext(l: ListingRecord, sample: PriceSampleItem[], campusSlug: string): PriceContext {
+  const peers = sample.filter(x => x.type === l.type && servesCampus(x, campusSlug) && !x.illustrative);
+  const costs = peers.map(trueWeeklyCost);
+  const n = costs.length;
+  if (n < 8) return { n, suppressed: true, percentile: null, median: median(costs), outlier: null,
+    label: `Too few comparable ${TYPE_LABELS[l.type].toLowerCase()}s near this campus to rank price (n=${n}).` };
+  const cost = trueWeeklyCost(l);
+  const below = costs.filter(c => c < cost).length;
+  const percentile = Math.round((below / n) * 100);
+  const med = median(costs)!;
+  const outlier = cost < med * 0.6 ? "low" : cost > med * 1.8 ? "high" : null;
+  const cheaperThan = Math.round(((n - 1 - below) / n) * 100);
+  const tiedCheapest = costs.filter(c => c === cost).length > 1;
+  const rank = below === 0 ? (tiedCheapest ? `Among the cheapest of ${n}` : `Cheapest of ${n}`)
+    : below >= n - 1 ? `Priciest of ${n}`
+    : `Cheaper than ${cheaperThan}% of ${n}`;
+  return { n, suppressed: false, percentile, median: med, outlier,
+    label: `${rank} ${TYPE_LABELS[l.type].toLowerCase()}s near this campus ` +
+      `(median true cost $${Math.round(med)}/week; bills estimated where not stated).` +
+      (outlier === "low" ? " Well below the median — verify in person before paying anything."
+        : outlier === "high" ? " Well above the median — check what justifies it." : "") };
+}
+export interface Freshness { days: number; stale: boolean; label: string; }
+export function freshness(l: ListingRecord, now = new Date()): Freshness {
+  const days = checkedDaysAgo(l, now);
+  const stale = days > 7;
+  const crawl = sourceCrawlAgeDays(l);
+  const when = crawl > 0
+    ? `source page was ${crawl} days old when checked (${days} days ago in total)`
+    : days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days} days ago`;
+  return { days, stale, label: stale
+    ? `${when} — stale: price and availability may have changed, recheck on the source.`
+    : `${when} — recent, but still confirm on the source.` };
+}
+
+export interface WantedDemandCriteria {
+  campusSlug: string; type: ListingType; trueCostPerWeek: number;
+  availableFrom?: string; leaseWeeks?: number;
+}
+export interface WantedDemand { count: number; medianBudget: number | null; label: string; }
+/** Aggregate-only demand preview for posters. Counts published, unexpired
+ *  wanted posts whose budget/type/date this listing would satisfy. Returns
+ *  no identities, notes or contact details; median budget suppressed n<3.
+ *  Privacy: the preview endpoint is unauthenticated, so exact counts at an
+ *  exact price would let anyone binary-search an individual seeker's
+ *  budget. The listing cost is therefore rounded UP to a $50 band and the
+ *  median rounded to $50 — probing can only ever learn a $50 band. */
+export function wantedDemand(wanted: WantedPost[], c: WantedDemandCriteria, now = new Date()): WantedDemand {
+  const bandedCost = Math.ceil(c.trueCostPerWeek / 50) * 50;
+  const matches = wanted.filter(w =>
+    w.status === "published" && new Date(w.expiresAt).getTime() > now.getTime() &&
+    w.campusSlug === c.campusSlug &&
+    bandedCost <= w.maxTrueCost &&
+    (!w.types.length || w.types.includes(c.type)) &&
+    (!w.moveInBy || !c.availableFrom || c.availableFrom <= w.moveInBy) &&
+    (!w.leaseWeeks || !c.leaseWeeks || c.leaseWeeks >= w.leaseWeeks));
+  const count = matches.length;
+  const rawMedian = count >= 3 ? median(matches.map(w => w.maxTrueCost)) : null;
+  return { count,
+    medianBudget: rawMedian === null ? null : Math.round(rawMedian / 50) * 50,
+    label: count === 0
+      ? "No published room-wanted posts match this place yet. Demand shown here is aggregate only, in $50 budget bands."
+      : `${count} published room-wanted post${count === 1 ? "" : "s"} match this campus, type and dates at this $50 budget band (aggregate only, no identities).` };
 }

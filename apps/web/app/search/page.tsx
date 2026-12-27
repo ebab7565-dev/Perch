@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { TYPE_LABELS, type ListingRecord, type ListingType } from "@perch/core";
+import { TYPE_LABELS, type ListingRecord, type ListingType, type PriceSampleItem } from "@perch/core";
 import ListingCard from "../ListingCard";
 
 const CAMPUS_NAMES: Record<string, string> = {
@@ -11,7 +11,8 @@ const CAMPUS_NAMES: Record<string, string> = {
   "swinburne-hawthorn": "Swinburne Hawthorn",
 };
 const DEFAULTS = { q: "", type: "any", max: "900", maxPt: "120", availableBy: "",
-  minLease: "", household: "any", sort: "value", illustrative: false };
+  minLease: "", household: "any", sort: "value", illustrative: false,
+  moveIn: "", moveOut: "" };
 
 function SearchInner() {
   const params = useSearchParams();
@@ -20,6 +21,7 @@ function SearchInner() {
     type: params.get("type") || "any", max: params.get("max") || "900",
     availableBy: params.get("availableBy") ?? "", illustrative: params.get("illustrative") === "1" });
   const [results, setResults] = useState<ListingRecord[]>([]);
+  const [priceSample, setPriceSample] = useState<PriceSampleItem[]>([]);
   const [loaded, setLoaded] = useState(false); const [error, setError] = useState(false); const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     const p = new URLSearchParams({ campus });
@@ -33,7 +35,8 @@ function SearchInner() {
     if (f.illustrative) p.set("illustrative", "1");
     const ctrl = new AbortController();
     fetch(`/api/listings?${p}`, { signal: ctrl.signal }).then(r => r.json())
-      .then(d => { setError(false); setResults((d.listings ?? []).filter((l: ListingRecord) =>
+      .then(d => { setError(false); setPriceSample(d.priceSample ?? []);
+        setResults((d.listings ?? []).filter((l: ListingRecord) =>
         (l.ptMinutes ?? 45) <= Number(f.maxPt))); setLoaded(true); })
       .catch(e => { if (e?.name !== "AbortError") { setError(true); setLoaded(true); } });
     return () => ctrl.abort();
@@ -48,6 +51,8 @@ function SearchInner() {
   if (f.minLease) chips.push(["minLease", `Lease ${f.minLease}+ wks`]);
   if (f.household !== "any") chips.push(["household", `Household ${f.household}`]);
   if (f.illustrative) chips.push(["illustrative", "Illustrative seed on"]);
+  if (f.moveIn) chips.push(["moveIn", `Move in ${f.moveIn}`]);
+  if (f.moveOut) chips.push(["moveOut", `Move out ${f.moveOut}`]);
   const clearChip = (k: string) =>
     set(k, k === "illustrative" ? false : DEFAULTS[k as keyof typeof DEFAULTS]);
   const illustrativeCount = results.filter(l => l.illustrative).length;
@@ -68,7 +73,14 @@ function SearchInner() {
             <input type="range" min="200" max="900" step="10" value={f.max} onChange={e => set("max", e.target.value)} /></label>
           <label>Max PT to campus: {f.maxPt} min
             <input type="range" min="10" max="120" step="5" value={f.maxPt} onChange={e => set("maxPt", e.target.value)} /></label>
-          <details className="moreFilters"><summary>More filters</summary>
+          <details className="moreFilters" open={Boolean(f.moveIn || f.moveOut)}>
+            <summary>Refine: dates, lease, household</summary>
+            <label>Move-in date<input type="date" value={f.moveIn}
+              onChange={e => set("moveIn", e.target.value)} /></label>
+            <label>Move-out date<input type="date" value={f.moveOut} min={f.moveIn || undefined}
+              onChange={e => set("moveOut", e.target.value)} /></label>
+            <p className="muted small">Cards label date fit from stated availability and
+              minimum stay. Unknown dates are labelled unclear, never guessed.</p>
             <label>Available by<input type="date" value={f.availableBy} onChange={e => set("availableBy", e.target.value)} /></label>
             <label>Min lease (weeks)<input type="number" value={f.minLease} onChange={e => set("minLease", e.target.value)} /></label>
             <label>Household<select value={f.household} onChange={e => set("household", e.target.value)}>
@@ -77,7 +89,7 @@ function SearchInner() {
               onChange={e => set("illustrative", e.target.checked)} /> Show illustrative seed (dev only)</label>
           </details>
           <p className="muted small">Best value = true weekly cost + $2 per PT minute. True cost adds estimated bills.
-            PT times are fixture estimates, not live PTV data.</p>
+            PT times are estimates (fixture corridors at Clayton, rough distance elsewhere), not live PTV data.</p>
         </form>
       </aside>
       <div className="resultsMain">
@@ -95,7 +107,9 @@ function SearchInner() {
             <button key={k} type="button" onClick={() => clearChip(k)}>{label} ×</button>))}
             <button type="button" className="linkBtn" onClick={() => setF(DEFAULTS)}>Clear all</button>
           </div>)}
-        <div className="grid">{results.map(l => <ListingCard key={l.id} listing={l} />)}</div>
+        <div className="grid">{results.map(l => (
+          <ListingCard key={l.id} listing={l} sample={priceSample} campusSlug={campus}
+            moveIn={f.moveIn || undefined} moveOut={f.moveOut || undefined} />))}</div>
         {error && <p className="warn" role="alert">Could not load places. Check your connection and try again.</p>}
         {loaded && !error && results.length === 0 && (
           <div className="emptyState"><h2>No places match those filters.</h2>
