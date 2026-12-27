@@ -15,7 +15,7 @@ npm install
 npm test
 npm run typecheck
 npm run build
-npm run dev
+PERCH_ALLOW_DEV_MODERATION=1 npm run dev   # local loop only: enables unauthenticated /moderate
 ```
 Then open http://localhost:3000 — try the loop: Post a listing → /moderate
 approve → /search finds it → shortlist/compare → report/reconfirm/expire.
@@ -51,7 +51,7 @@ Dev data lands in `apps/web/.perch-dev/store.json` (gitignored).
 - `docs/` — architecture, data rights, moderation, runbook, decisions, CI
 
 ## Honest limits
-No auth (moderation page is dev-only), no hosted DB/storage/email, PT times are
+No auth (moderation + rights-confirmation are disabled unless PERCH_ALLOW_DEV_MODERATION=1 locally, always off in production mode), no hosted DB/storage/email, PT times are
 suburb estimates not PTV GTFS, photos are placeholders, shortlist is per-device.
 Perch name/logo are working assets, not trademark/domain cleared. Hero image to
 be bought at commercial launch. `.github/workflows/ci.yml` is Eb's file on main

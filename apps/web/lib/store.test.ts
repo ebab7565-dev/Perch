@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ListingInput } from "@perch/core";
-import { MemoryRepository, confirmRightsHolder, expireStale, listWanted, moderate,
+import { MemoryRepository, confirmRightsHolder, devModerationAllowed, expireStale, listWanted, moderate,
   moderationQueue, postWanted, publicSearch, reconfirm, reportListing, saveCapture,
   sendEnquiry, setRepository, submitListing } from "./store";
 const input: ListingInput = { title:"Sunny room near Clayton station", suburb:"Clayton", campusSlug:"monash-clayton",
@@ -73,5 +73,41 @@ describe("phase1 loop: submission -> moderation -> publish -> search -> expire",
     for (let i = 0; i < 12; i++) last = submitListing({...input, title:`Room number ${i} in Clayton`}, "a@example.com", "flood");
     expect(last.ok).toBe(false);
     expect(last.errors).toContain("rate_limited_try_later");
+  });
+  it("critic fixes: seed-flag spoof, contact in title, confirm guard, payload, report reset", () => {
+    // Client-supplied illustrative flag must not bypass moderation/expiry.
+    const spoof = submitListing({ ...input, illustrative: true } as never, "a@example.com");
+    expect(spoof.listing?.illustrative).toBe(false);
+    expect(publicSearch({ includeIllustrative: true })).toEqual([]);
+    // Contact details in any public field are rejected, including via capture.
+    expect(submitListing({ ...input, title: "Room call 0412 345 678 now" }, "a@example.com").ok).toBe(false);
+    expect(saveCapture({ ...input, description: "email me at a@b.com" }, true).ok).toBe(false);
+    // Confirm-rights cannot demote a published listing or resurrect a removed one.
+    moderate(spoof.listing!.id, "approve");
+    expect(confirmRightsHolder(spoof.listing!.id, true).ok).toBe(false);
+    expect(publicSearch({}).map(l => l.id)).toEqual([spoof.listing!.id]);
+    // Public payload is allowlisted: no internal bookkeeping.
+    const payload = JSON.stringify(publicSearch({}));
+    for (const k of ["poster@example.com", "duplicateOf", "reportCount", "photoNames", "rightToListDeclared"])
+      expect(payload).not.toContain(k);
+    // Reports demote at 3, re-approval resets the count (not one-report kill).
+    reportListing(spoof.listing!.id, "x", "r1"); reportListing(spoof.listing!.id, "x", "r2");
+    reportListing(spoof.listing!.id, "x", "r3");
+    expect(publicSearch({})).toEqual([]);
+    expect(moderate(spoof.listing!.id, "approve").ok).toBe(true);
+    reportListing(spoof.listing!.id, "x", "r4");
+    expect(publicSearch({}).map(l => l.id)).toEqual([spoof.listing!.id]);
+    // Confirmed captures get risk flags + PT estimate, not empty defaults.
+    const cap = saveCapture({ ...input, title: "Cheap room must go today", rentPerWeek: 150,
+      consentStatus: "unsure", type: "sublet" }, true);
+    expect(confirmRightsHolder(cap.listing!.id, true).ok).toBe(true);
+    const queued = moderationQueue().pending.find(l => l.id === cap.listing!.id)!;
+    expect(queued.riskFlags).toEqual(expect.arrayContaining(["price_unusually_low", "sublet_consent_unsure"]));
+    expect(queued.ptMinutes).toBeGreaterThan(0);
+  });
+  it("dev moderation gate is off by default and always off in production", () => {
+    expect(devModerationAllowed({})).toBe(false);
+    expect(devModerationAllowed({ PERCH_ALLOW_DEV_MODERATION: "1" })).toBe(true);
+    expect(devModerationAllowed({ PERCH_ALLOW_DEV_MODERATION: "1", PERCH_PRODUCTION_MODE: "1" })).toBe(false);
   });
 });

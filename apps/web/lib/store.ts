@@ -43,6 +43,14 @@ export class FileRepository implements Repository {
   }
 }
 let repo: Repository = new FileRepository();
+/**
+ * Moderation and rights-holder confirmation have no auth in Phase 1, so they
+ * are OFF unless explicitly enabled for a local dev loop, and always off in
+ * production mode. A public deploy must never expose them unauthenticated.
+ */
+export function devModerationAllowed(env: Record<string,string|undefined> = process.env): boolean {
+  return env.PERCH_ALLOW_DEV_MODERATION === "1" && env.PERCH_PRODUCTION_MODE !== "1";
+}
 export function setRepository(r: Repository): void { repo = r; }
 
 const SUBURB_PT: Record<string, { minutes: number; mode: string; km: number }> = {
@@ -81,6 +89,7 @@ export function submitListing(input: ListingInput, posterContact: string, rateKe
     ...input, id: randomUUID(), status: "pending_moderation", createdAt: now,
     lastConfirmedAt: now, expiresAt: expiresAtFor(input.type, now), riskFlags: flags,
     duplicateOf: dup?.id, ptMinutes: pt.minutes, ptMode: pt.mode, distanceKm: pt.km, reportCount: 0,
+    illustrative: false, // never trust a client-supplied seed flag
   };
   db.listings.push(listing);
   db.posterContacts[listing.id] = posterContact; // server-side only; never returned publicly
@@ -93,12 +102,16 @@ export function submitListing(input: ListingInput, posterContact: string, rateKe
 }
 
 /** Consented relay / private capture. Always private_capture; publish is impossible here. */
-export function saveCapture(input: ListingInput, attestedOwnText: boolean): SubmitResult {
+export function saveCapture(input: ListingInput, attestedOwnText: boolean, rateKey = "anon"): SubmitResult {
   if (!attestedOwnText) return { ok: false, errors: ["rights_attestation_required"] };
   const db = repo.load();
+  if (!checkRate(db, `capture:${rateKey}`)) { repo.save(db); return { ok: false, errors: ["rate_limited_try_later"] }; }
+  const errors = validateListing({ ...input, rightsStatus: "private_capture" });
+  if (errors.length) { repo.save(db); return { ok: false, errors }; }
   const now = new Date().toISOString();
   const listing: ListingRecord = { ...input, rightsStatus: "private_capture", id: randomUUID(),
-    status: "private", createdAt: now, lastConfirmedAt: now, expiresAt: expiresAtFor(input.type, now), riskFlags: [] };
+    status: "private", createdAt: now, lastConfirmedAt: now, expiresAt: expiresAtFor(input.type, now),
+    riskFlags: [], illustrative: false, reportCount: 0 };
   db.listings.push(listing);
   audit(db, "student", "private_capture_saved", listing.id);
   repo.save(db);
@@ -110,6 +123,14 @@ export function confirmRightsHolder(listingId: string, declared: boolean): Submi
   const l = db.listings.find(x => x.id === listingId);
   if (!l) return { ok: false, errors: ["not_found"] };
   if (!declared) return { ok: false, errors: ["right_to_list_declaration_required"] };
+  // Only a private capture can be confirmed. Without this guard anyone who
+  // knows a public listing id could demote/resurrect it via confirm_rights.
+  if (l.status !== "private" || l.rightsStatus !== "private_capture")
+    return { ok: false, errors: ["not_a_private_capture"] };
+  const errors = validateListing({ ...l, rightsStatus: "rights_holder_supplied", rightToListDeclared: true });
+  if (errors.length) return { ok: false, errors };
+  const pt = ptEstimate(l.suburb);
+  l.riskFlags = riskFlags(l); l.ptMinutes = pt.minutes; l.ptMode = pt.mode; l.distanceKm = pt.km;
   l.rightsStatus = "rights_holder_supplied"; l.rightToListDeclared = true; l.status = "pending_moderation";
   audit(db, "rights_holder", "capture_confirmed_for_moderation", l.id);
   repo.save(db);
@@ -122,12 +143,19 @@ export function moderate(listingId: string, action: ModerationAction, actor = "m
   const l = db.listings.find(x => x.id === listingId);
   if (!l) return { ok: false, errors: ["not_found"] };
   if (action === "approve") {
+    if (l.status !== "pending_moderation" && l.status !== "changes_requested")
+      return { ok: false, errors: ["not_in_moderation_queue"] };
     try { assertCanPublish(l.rightsStatus); } catch (e) { return { ok: false, errors: [(e as Error).message] }; }
-    l.status = "published"; l.lastConfirmedAt = new Date().toISOString();
+    const errors = validateListing(l);
+    if (errors.length) return { ok: false, errors };
+    l.status = "published"; l.reportCount = 0; l.lastConfirmedAt = new Date().toISOString();
     l.expiresAt = expiresAtFor(l.type, l.lastConfirmedAt);
-  } else if (action === "reject") l.status = "rejected";
-  else if (action === "request_changes") l.status = "changes_requested";
-  else l.status = "removed";
+  } else if (action === "reject" || action === "request_changes") {
+    if (l.status !== "pending_moderation" && l.status !== "changes_requested")
+      return { ok: false, errors: ["not_in_moderation_queue"] };
+    l.status = action === "reject" ? "rejected" : "changes_requested";
+  } else if (action === "remove") l.status = "removed";
+  else return { ok: false, errors: ["action_invalid"] };
   audit(db, actor, `moderation_${action}`, l.id, reason);
   repo.save(db);
   return { ok: true, errors: [], listing: l };
@@ -140,12 +168,27 @@ export function moderationQueue(): { pending: ListingRecord[]; audit: AuditEntry
 export function publicSearch(filters: SearchFilters, illustrative: ListingRecord[] = []): ListingRecord[] {
   const db = repo.load();
   const all = filters.includeIllustrative ? [...db.listings, ...illustrative] : db.listings;
-  return searchListings(all, filters).map(({ ...l }) => l);
+  // Allowlist the public payload: no poster contact (stored separately),
+  // duplicate/report internals, photo names or rights bookkeeping.
+  return searchListings(all, filters).map(l => ({
+    id: l.id, title: l.title, suburb: l.suburb, campusSlug: l.campusSlug, type: l.type,
+    rentPerWeek: l.rentPerWeek, billsIncluded: l.billsIncluded,
+    estimatedBillsPerWeek: l.estimatedBillsPerWeek, bond: l.bond,
+    availableFrom: l.availableFrom, leaseWeeks: l.leaseWeeks, bedrooms: l.bedrooms,
+    bathrooms: l.bathrooms, housemates: l.housemates, householdCount: l.householdCount,
+    ageRange: l.ageRange, genderSplit: l.genderSplit, furnished: l.furnished,
+    ensuite: l.ensuite, description: l.description, consentStatus: l.consentStatus,
+    sourceUrl: l.sourceUrl, lastConfirmedAt: l.lastConfirmedAt, status: l.status,
+    createdAt: l.createdAt, expiresAt: l.expiresAt, riskFlags: l.riskFlags,
+    illustrative: l.illustrative, ptMinutes: l.ptMinutes, ptMode: l.ptMode,
+    distanceKm: l.distanceKm,
+  } as ListingRecord));
 }
-export function reportListing(listingId: string, reason: string): { ok: boolean; errors: string[] } {
+export function reportListing(listingId: string, reason: string, rateKey = "anon"): { ok: boolean; errors: string[] } {
   const db = repo.load();
+  if (!checkRate(db, `report:${rateKey}`)) { repo.save(db); return { ok: false, errors: ["rate_limited_try_later"] }; }
   const l = db.listings.find(x => x.id === listingId);
-  if (!l) return { ok: false, errors: ["not_found"] };
+  if (!l || l.status !== "published") { repo.save(db); return { ok: false, errors: ["not_found"] }; }
   db.reports.push({ id: randomUUID(), listingId, reason: reason.slice(0, 500), at: new Date().toISOString() });
   l.reportCount = (l.reportCount ?? 0) + 1;
   if (l.reportCount >= 3 && l.status === "published") l.status = "pending_moderation"; // demote pending review
@@ -158,7 +201,9 @@ export function reconfirm(listingId: string, token: string): SubmitResult {
   const hash = createHash("sha256").update(token).digest("hex");
   const rec = db.tokens.find(t => t.listingId === listingId && t.tokenHash === hash);
   const l = db.listings.find(x => x.id === listingId);
-  if (!rec || !l || !reconfirmTokenUsable(rec)) return { ok: false, errors: ["token_invalid_or_expired"] };
+  if (!rec || !l || !reconfirmTokenUsable(rec) ||
+      !["published","expired","pending_moderation","changes_requested"].includes(l.status))
+    return { ok: false, errors: ["token_invalid_or_expired"] };
   rec.usedAt = new Date().toISOString();
   l.lastConfirmedAt = new Date().toISOString();
   l.expiresAt = expiresAtFor(l.type, l.lastConfirmedAt);
@@ -192,10 +237,11 @@ export function sendEnquiry(listingId: string, message: string, replyTo: string,
   repo.save(db);
   return { ok: true, errors: [] };
 }
-export function postWanted(input: Omit<WantedPost, "id"|"createdAt"|"expiresAt"|"status">): { ok: boolean; errors: string[]; wanted?: WantedPost } {
+export function postWanted(input: Omit<WantedPost, "id"|"createdAt"|"expiresAt"|"status">, rateKey = "anon"): { ok: boolean; errors: string[]; wanted?: WantedPost } {
   const errors = validateWanted(input);
   if (errors.length) return { ok: false, errors };
   const db = repo.load();
+  if (!checkRate(db, `wanted:${rateKey}`)) { repo.save(db); return { ok: false, errors: ["rate_limited_try_later"] }; }
   const now = new Date();
   const wanted: WantedPost = { ...input, id: randomUUID(), createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(), status: "published" };

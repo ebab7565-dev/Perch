@@ -7,6 +7,6 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b) return NextResponse.json({ ok:false, errors:["body_required"] }, { status:400 });
-  const r = postWanted(b);
+  const r = postWanted(b, req.headers.get("x-forwarded-for") ?? "anon");
   return NextResponse.json(r, { status: r.ok ? 201 : 422 });
 }

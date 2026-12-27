@@ -4,7 +4,7 @@ import { TYPE_LABELS, trueWeeklyCost, type ListingRecord } from "@perch/core";
 interface Queue { pending: ListingRecord[]; audit: { id:string; at:string; actor:string; event:string; listingId?:string; detail?:string }[]; reports: { id:string; listingId:string; reason:string; at:string }[]; }
 export default function ModeratePage() {
   const [q, setQ] = useState<Queue>({ pending: [], audit: [], reports: [] });
-  const load = useCallback(() => { fetch("/api/moderation").then(r => r.json()).then(setQ); }, []);
+  const load = useCallback(() => { fetch("/api/moderation").then(r => r.json()).then(d => setQ(d.pending ? d : { pending: [], audit: [], reports: [] })); }, []);
   useEffect(load, [load]);
   const act = async (id: string, action: string) => {
     await fetch("/api/moderation", { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify({ id, action }) });
@@ -13,7 +13,7 @@ export default function ModeratePage() {
   return (
     <section className="results">
       <h1>Moderation queue</h1>
-      <p className="warn">Dev only — no moderator auth in the Phase 1 local loop. Production requires a moderator role, and bans/appeals stay human-owned.</p>
+      <p className="warn">Dev only — no moderator auth in Phase 1, so this queue is disabled unless the server runs locally with PERCH_ALLOW_DEV_MODERATION=1 (never in production). Production requires a moderator role, and bans/appeals stay human-owned.</p>
       {q.pending.length === 0 && <p>Queue is empty. Submit a listing via Post a listing.</p>}
       {q.pending.map(l => (
         <article key={l.id} className="previewBox">

@@ -63,13 +63,14 @@ export interface RiskInput { rentPerWeek: number; suburbMedianRent?: number; con
 export function riskFlags(r: RiskInput): string[] {
   const flags: string[] = [];
   if (r.suburbMedianRent && r.rentPerWeek < r.suburbMedianRent * 0.55) flags.push("price_far_below_benchmark");
-  if (r.rentPerWeek < 120) flags.push("price_unusually_low");
+  // Discovery anchor: Clayton rooms cluster $250-$340; <$200 needs manual review.
+  if (r.rentPerWeek < 120 || ((r.type === "room" || r.type === "sublet" || r.type === "lease_transfer" || r.type === "homestay") && r.rentPerWeek < 200)) flags.push("price_unusually_low");
   if (r.consentStatus === "unsure") flags.push("sublet_consent_unsure");
   if ((r.type === "sublet" || r.type === "lease_transfer") && r.consentStatus === "not_asked") flags.push("consent_not_asked");
   if (r.duplicatePhoto) flags.push("duplicate_photo");
   if (r.paymentBeforeInspection || /pay (?:bond|deposit).{0,30}(?:before|to secure|now)|transfer (?:bond|money) (?:first|now)|gift card|crypto/i.test(r.description ?? "")) flags.push("payment_before_inspection");
   if (r.description && containsContactDetails(r.description)) flags.push("contact_details_in_text");
-  if (r.bond !== undefined && r.bond > r.rentPerWeek * 6) flags.push("bond_unusually_high");
+  if (r.bond !== undefined && r.bond > r.rentPerWeek * 5) flags.push("bond_unusually_high");
   return flags;
 }
 export function validateListing(l: ListingInput): string[] {
@@ -87,7 +88,13 @@ export function validateListing(l: ListingInput): string[] {
   if (l.ageRange && !/^\d{2}\s*[–-]\s*\d{2}$/.test(l.ageRange)) errors.push("age_range_format");
   if (l.householdCount !== undefined && (l.householdCount < 0 || l.householdCount > 20)) errors.push("household_count_out_of_range");
   if (l.rightsStatus === "rights_holder_supplied" && !l.rightToListDeclared) errors.push("right_to_list_declaration_required");
-  if (l.description && containsContactDetails(l.description)) errors.push("contact_details_not_allowed_use_relay");
+  if (!["not_asked","requested","granted","not_required","unsure"].includes(l.consentStatus)) errors.push("consent_status_invalid");
+  if (l.genderSplit !== undefined && !["M","F","M+F"].includes(l.genderSplit)) errors.push("gender_split_invalid");
+  if ((l.title?.length ?? 0) > 120 || (l.suburb?.length ?? 0) > 60 || (l.description?.length ?? 0) > 4000) errors.push("text_too_long");
+  if (l.sourceUrl && !/^https:\/\/[^\s]+$/i.test(l.sourceUrl)) errors.push("source_url_must_be_https");
+  // Contact details are banned from every public text field, not just description.
+  const publicText = [l.title, l.suburb, l.description, l.sourceUrl, ...(l.photoNames ?? [])].filter(Boolean).join(" ");
+  if (containsContactDetails(publicText)) errors.push("contact_details_not_allowed_use_relay");
   return errors;
 }
 function norm(s: string): string { return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }
@@ -120,7 +127,8 @@ export interface SearchFilters {
 export function searchListings(listings: ListingRecord[], f: SearchFilters, now = new Date()): ListingRecord[] {
   const q = (f.suburb ?? "").toLowerCase().trim();
   const out = listings.filter(l => {
-    if (l.illustrative) { if (!f.includeIllustrative) return false; }
+    if (l.rightsStatus === "private_capture") return false;
+    if (l.illustrative) { if (!f.includeIllustrative || l.status !== "published") return false; }
     else if (l.status !== "published" || isExpired(l.lastConfirmedAt, l.type, now)) return false;
     if (f.campusSlug && l.campusSlug && l.campusSlug !== f.campusSlug) return false;
     if (q && !l.suburb.toLowerCase().includes(q) && !l.title.toLowerCase().includes(q)) return false;
@@ -143,7 +151,9 @@ export function validateWanted(w: Partial<WantedPost>): string[] {
   const e: string[] = [];
   if (!w.campusSlug) e.push("campus_required");
   if (!w.maxTrueCost || w.maxTrueCost < 50 || w.maxTrueCost > 3000) e.push("budget_out_of_range");
-  if (w.notes && containsContactDetails(w.notes)) e.push("contact_details_not_allowed_use_relay");
+  const publicText = [w.notes, w.householdPref, ...(w.suburbs ?? [])].filter(Boolean).join(" ");
+  if (containsContactDetails(publicText)) e.push("contact_details_not_allowed_use_relay");
+  if ((w.notes?.length ?? 0) > 1000 || (w.householdPref?.length ?? 0) > 200) e.push("text_too_long");
   return e;
 }
 export function wantedMatches(w: WantedPost, listings: ListingRecord[], now = new Date()): ListingRecord[] {
