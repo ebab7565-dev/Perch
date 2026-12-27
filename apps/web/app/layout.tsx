@@ -1,6 +1,7 @@
 import "./globals.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import CompareTray from "./CompareTray";
 export const metadata = { title: "Perch — Find student housing", description: "Student housing near campus, ranked by true weekly cost and PT time." };
 export function Logo() {
   return (
@@ -18,20 +19,25 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-AU"><body>
       <header className="banner">
-        <Link href="/"><Logo /></Link>
+        <Link href="/" aria-label="Perch home"><Logo /></Link>
         <nav aria-label="Main">
           <Link href="/search">All places</Link><Link href="/shortlist">Shortlist</Link>
-          <Link href="/wanted">Room wanted</Link><Link href="/capture">Relay a listing</Link><Link href="/post">Post a listing</Link>
+          <Link href="/compare">Compare</Link><Link href="/post">Post a listing</Link>
         </nav>
       </header>
       <main>{children}</main>
+      <CompareTray />
       <footer>
         <Logo /><p>a place to land near campus</p>
         <nav aria-label="Site details">
           <Link href="/site-details">About Perch</Link><Link href="/site-details">Privacy policy</Link>
           <Link href="/site-details">Terms of use</Link><Link href="/site-details">Research</Link>
+          <Link href="/wanted">Room wanted</Link><Link href="/capture">Relay a listing</Link>
+          <Link href="/moderate">Moderation</Link>
         </nav>
-        <p className="muted">Phase 1 local dev loop. Illustrative seed is quarantined and off by default. No payments through Perch. Perch is a working name, not trademark cleared.</p>
+        <p className="muted">Illustrative seed listings are labelled and off by default. No payments through Perch.
+          Perch is a working name, not trademark cleared. Hero and card artwork is an original illustration
+          until a licensed photo is bought at commercial launch.</p>
       </footer>
     </body></html>
   );

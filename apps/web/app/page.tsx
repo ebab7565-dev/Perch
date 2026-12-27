@@ -1,13 +1,19 @@
 import Link from "next/link";
 import SearchBar from "./SearchBar";
+import TerraceArt from "./TerraceArt";
 export default function Home() {
   return (<>
     <section className="hero">
+      <TerraceArt className="heroArt" />
       <div className="heroInner">
         <h1>Find student housing<span className="amber">.</span></h1>
-        <p>Rooms, sublets and lease transfers near campus. Honest weekly prices, ranked by PT time.</p>
+        <p>Every listing type near your campus, priced honestly.</p>
         <SearchBar />
-        <p className="proof">True weekly cost incl. bills · Ranked by PT to campus · Stale and scam-risk flags</p>
+        <div className="proofFacts">
+          <p><strong>True weekly cost</strong><span>Rent plus estimated bills.</span></p>
+          <p><strong>Ranked by PT time</strong><span>The trip to campus, not distance.</span></p>
+          <p><strong>Scam &amp; stale flagged</strong><span>Never pay before inspecting.</span></p>
+        </div>
       </div>
       <a className="scrollLink" href="#post">Have a room to fill? Post a listing ↓</a>
     </section>

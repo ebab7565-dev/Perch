@@ -32,8 +32,8 @@ if (!chromeBin) {
   process.exit(2);
 }
 const PAGES = [
-  ["home", "/"], ["search", "/search"], ["post", "/post"],
-  ["moderate", "/moderate"], ["wanted", "/wanted"], ["shortlist", "/shortlist"],
+  ["home", "/"], ["search", "/search?illustrative=1"], ["post", "/post"],
+  ["moderate", "/moderate"], ["wanted", "/wanted"], ["shortlist", "/shortlist"], ["compare", "/compare"],
   ["capture", "/capture"], ["site-details", "/site-details"],
 ];
 const VIEWPORTS = [
