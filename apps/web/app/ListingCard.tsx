@@ -37,11 +37,15 @@ export function useStoredIds(key: string) {
     localStorage.setItem(key, JSON.stringify(next));
     window.dispatchEvent(new Event("perch-stored-ids"));
   };
+  const setIds = (next: string[]) => {
+    localStorage.setItem(key, JSON.stringify(next));
+    window.dispatchEvent(new Event("perch-stored-ids"));
+  };
   const clear = () => {
     localStorage.setItem(key, "[]");
     window.dispatchEvent(new Event("perch-stored-ids"));
   };
-  return { ids, toggle, clear };
+  return { ids, toggle, clear, setIds };
 }
 
 const Heart = ({ filled }: { filled: boolean }) => (
@@ -92,6 +96,7 @@ export default function ListingCard({ listing, rank }: { listing: ListingRecord;
     <article className={open ? "card lifted" : "card"}
       onClick={e => {
         if ((e.target as HTMLElement).closest("button,a,input,textarea,select,label,details")) return;
+        if (window.getSelection()?.toString()) return;
         setOpen(!open);
       }}
       onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
@@ -128,7 +133,7 @@ export default function ListingCard({ listing, rank }: { listing: ListingRecord;
               setCompareNote(""); compare.toggle(listing.id, COMPARE_CAP);
             }} aria-pressed={compare.ids.includes(listing.id)}>
             {compare.ids.includes(listing.id) ? "Comparing" : "Compare"}</button>
-          <span className="chevWrap"><Chevron open={open} /></span>
+          <button type="button" className="chevWrap" aria-label={open ? "Collapse details" : "Expand details"} aria-expanded={open} onClick={() => setOpen(!open)}><Chevron open={open} /></button>
         </div>
         {compareNote && <p className="cardWarn" role="status">{compareNote}</p>}
         {open && (

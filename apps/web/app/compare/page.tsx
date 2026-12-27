@@ -13,14 +13,15 @@ export default function ComparePage() {
   }, []);
   const explicit = compare.ids.length > 0;
   const ids = explicit ? compare.ids : short.ids;
-  const places = all.filter(l => ids.includes(l.id)).slice(0, 4);
+  const ordered = ids.map(id => all.find(l => l.id === id)).filter((l): l is ListingRecord => !!l);
+  const places = ordered.slice(0, 4);
   const best = (fn: (l: ListingRecord) => number) =>
     places.length > 1 ? Math.min(...places.map(fn)) : undefined;
   const rows: [string, (l: ListingRecord) => string, ((l: ListingRecord) => number) | undefined][] = [
-    ["Rent & bills", l => `$${l.rentPerWeek}/wk rent · ${l.billsIncluded ? "bills included" : `~$${l.estimatedBillsPerWeek ?? 35}/wk bills`}`, l => l.rentPerWeek],
+    ["Rent & bills", l => `$${l.rentPerWeek}/wk rent · ${l.billsIncluded ? "bills included" : `~$${l.estimatedBillsPerWeek ?? 35}/wk bills`}`, l => trueWeeklyCost(l)],
     ["PT to campus", l => `${l.ptMinutes ?? "—"} min by ${(l.ptMode ?? "PT").replace(" (est.)", "")}`, l => l.ptMinutes ?? 999],
     ["Distance", l => `${l.distanceKm ?? "—"} km`, l => l.distanceKm ?? 999],
-    ["Value score", l => `$${trueWeeklyCost(l) + (l.ptMinutes ?? 0) * 2}`, l => trueWeeklyCost(l) + (l.ptMinutes ?? 0) * 2],
+    ["Value score", l => `$${trueWeeklyCost(l) + (l.ptMinutes ?? 45) * 2}`, l => trueWeeklyCost(l) + (l.ptMinutes ?? 45) * 2],
     ["Bed / bath", l => `${l.bedrooms ?? "—"} bed · ${l.bathrooms ?? "—"} bath · ${l.householdCount ? `${l.householdCount} housemates` : "own place"}`, undefined],
     ["Furnished / ensuite", l => `${l.furnished ? "Furnished" : "Unfurnished"}${l.ensuite ? " · ensuite" : ""}`, undefined],
     ["Available", l => `${l.availableFrom ?? "—"} · ${l.leaseWeeks ?? "—"} wks · bond ${l.bond ? `$${l.bond}` : "—"}`, undefined],
@@ -45,7 +46,7 @@ export default function ComparePage() {
         <div className="compareGrid">{places.map(l => (
           <article key={l.id} className="compareCard">
             <button type="button" className="removeBtn" aria-label={`Remove ${l.suburb} from compare`}
-              onClick={() => (explicit ? compare : short).toggle(l.id)}>×</button>
+              onClick={() => explicit ? compare.toggle(l.id) : compare.setIds(places.filter(x => x.id !== l.id).map(x => x.id))}>×</button>
             <h3>{l.suburb} — {cleanTitle(l)}</h3>
             <p className="subtitle">{subtitleFor(l)}{l.illustrative ? " · illustrative" : ""}</p>
             <p className="price">${trueWeeklyCost(l)}<span className="perWeek">/week</span>{" "}
@@ -58,6 +59,7 @@ export default function ComparePage() {
             })}</dl>
           </article>))}
         </div>)}
+      {ordered.length > 4 && <p className="muted">Showing first 4 of {ordered.length} saved places — remove one to see the next.</p>}
       <p className="muted small">Value score = true weekly cost + $2 per PT minute. PT times are fixture estimates, not live PTV data.</p>
     </section>
   );

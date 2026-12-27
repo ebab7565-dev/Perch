@@ -93,6 +93,13 @@ try {
     await cdp(ws, "Emulation.setDeviceMetricsOverride", vp);
     for (const [name, path] of PAGES) {
       await cdp(ws, "Page.navigate", { url: `${baseUrl}${path}` });
+      if (name === "shortlist" || name === "compare") {
+        await new Promise(r => setTimeout(r, 600));
+        await cdp(ws, "Runtime.evaluate", { expression:
+          `localStorage.setItem("perch-shortlist", JSON.stringify(["seed-clayton-room","seed-huntingdale-sublet","seed-oakleigh-transfer"]));
+           localStorage.setItem("perch-compare", JSON.stringify(["seed-clayton-room","seed-huntingdale-sublet"]));
+           location.reload()`, returnByValue: true });
+      }
       await new Promise(r => setTimeout(r, 1800)); // hydration + data fetch
       const metrics = await cdp(ws, "Runtime.evaluate", {
         expression: `({ innerWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,

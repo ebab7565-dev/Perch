@@ -20,7 +20,7 @@ function SearchInner() {
     type: params.get("type") || "any", max: params.get("max") || "600",
     availableBy: params.get("availableBy") ?? "", illustrative: params.get("illustrative") === "1" });
   const [results, setResults] = useState<ListingRecord[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false); const [error, setError] = useState(false); const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     const p = new URLSearchParams({ campus });
     if (f.q) p.set("q", f.q);
@@ -31,10 +31,12 @@ function SearchInner() {
     if (f.household !== "any") p.set("household", f.household);
     p.set("sort", f.sort);
     if (f.illustrative) p.set("illustrative", "1");
-    fetch(`/api/listings?${p}`).then(r => r.json())
-      .then(d => { setResults((d.listings ?? []).filter((l: ListingRecord) =>
-        (l.ptMinutes ?? 999) <= Number(f.maxPt))); setLoaded(true); })
-      .catch(() => setLoaded(true));
+    const ctrl = new AbortController();
+    fetch(`/api/listings?${p}`, { signal: ctrl.signal }).then(r => r.json())
+      .then(d => { setError(false); setResults((d.listings ?? []).filter((l: ListingRecord) =>
+        (l.ptMinutes ?? 45) <= Number(f.maxPt))); setLoaded(true); })
+      .catch(e => { if (e?.name !== "AbortError") { setError(true); setLoaded(true); } });
+    return () => ctrl.abort();
   }, [f, campus]);
   const set = (k: string, v: string | boolean) => setF(prev => ({ ...prev, [k]: v }));
   const chips: [string, string][] = [];
@@ -52,10 +54,10 @@ function SearchInner() {
   return (
     <section className="results searchLayout">
       <aside className="filterRail">
-        <div className="railHead"><strong>Filters</strong>
+        <div className="railHead"><button type="button" className="filtersToggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{chips.length ? ` (${chips.length} on)` : ""}</button>
           {chips.length > 0 && <button type="button" className="linkBtn" onClick={() => setF(DEFAULTS)}>Clear all ({chips.length})</button>}
         </div>
-        <form onSubmit={e => e.preventDefault()}>
+        <form className={filtersOpen ? "railForm open" : "railForm"} onSubmit={e => e.preventDefault()}>
           <label>Search suburb or stop<input value={f.q} onChange={e => set("q", e.target.value)} placeholder="e.g. Clayton" /></label>
           <label>Listing type<select value={f.type} onChange={e => set("type", e.target.value)}>
             <option value="any">All types</option>
@@ -94,7 +96,8 @@ function SearchInner() {
           </div>)}
         <div className="grid">{results.map((l, i) =>
           <ListingCard key={l.id} listing={l} rank={f.sort === "value" ? i + 1 : undefined} />)}</div>
-        {loaded && results.length === 0 && (
+        {error && <p className="warn" role="alert">Could not load places. Check your connection and try again.</p>}
+        {loaded && !error && results.length === 0 && (
           <div className="emptyState"><h2>No places match those filters.</h2>
             <p className="muted">Try a wider budget or PT time, post a room, or add a room-wanted post.</p>
             <button type="button" className="primaryBtn" onClick={() => setF(DEFAULTS)}>Clear all filters</button>

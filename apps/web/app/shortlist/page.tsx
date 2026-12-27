@@ -17,7 +17,7 @@ export default function ShortlistPage() {
         <div><h1 className="pageTitle">Shortlist</h1>
           <p className="muted">{short.length} saved place{short.length === 1 ? "" : "s"} · saved on this device only until accounts exist</p></div>
         {short.length >= 2 && <Link className="primaryBtn" href="/compare"
-          onClick={() => compare.clear()}>Compare these</Link>}
+          onClick={() => compare.setIds(shortIds.slice(0, 4))}>Compare these</Link>}
       </div>
       {short.length === 0 ? (
         <div className="emptyState"><h2>Your shortlist is empty.</h2>
