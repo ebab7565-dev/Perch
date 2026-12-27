@@ -25,7 +25,7 @@ export default function ComparePage() {
     ["Bed / bath", l => `${l.bedrooms ?? "—"} bed · ${l.bathrooms ?? "—"} bath · ${l.householdCount ? `${l.householdCount} housemates` : "own place"}`, undefined],
     ["Furnished / ensuite", l => `${l.furnished ? "Furnished" : "Unfurnished"}${l.ensuite ? " · ensuite" : ""}`, undefined],
     ["Available", l => `${l.availableFrom ?? "—"} · ${l.leaseWeeks ?? "—"} wks · bond ${l.bond ? `$${l.bond}` : "—"}`, undefined],
-    ["Source", l => `${l.illustrative ? "Illustrative seed" : "Direct listing"} · freshness ${freshnessScore(l.lastConfirmedAt)}/100`,
+    ["Source", l => `${l.illustrative ? "Illustrative seed" : l.observationKind === "public_source" ? `${l.sourceName} · checked ${(l.sourceCheckedAt ?? "").slice(0,10)}` : "Direct listing"} · freshness ${freshnessScore(l.lastConfirmedAt)}/100`,
       l => -freshnessScore(l.lastConfirmedAt)],
   ];
   return (

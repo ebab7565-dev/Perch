@@ -109,7 +109,7 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outl
 .photo{position:relative;aspect-ratio:16/9;background:#d8e2d4;overflow:hidden}
 .cardPhoto{object-fit:cover;transition:transform .42s cubic-bezier(.22,1,.36,1)}
 .card.lifted .cardPhoto{transform:scale(1.04)}
-.photoLabel{position:absolute;left:0;bottom:0;background:rgba(23,32,27,.82);color:#fff;
+.photoLabel{position:absolute;left:0;bottom:0;max-width:100%;background:rgba(23,32,27,.82);color:#fff;
   font-size:12px;font-weight:600;padding:4px 10px}
 .cardBody{padding:14px 20px 16px}
 .cardToggle{display:block;width:100%;text-align:left;background:none;border:0;padding:0;

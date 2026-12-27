@@ -1,4 +1,7 @@
-import type { ListingRecord } from "@perch/core";
+import { expiresAtFor, riskFlags, type ListingRecord, type ListingType } from "@perch/core";
+import { createHash } from "node:crypto";
+import { estimateForSuburb } from "@perch/geo";
+import observationsJson from "./observations.json";
 /**
  * Illustrative seed only. Quarantined: search excludes it unless the
  * illustrative toggle is explicitly on (off by default, and forced off when
@@ -14,3 +17,50 @@ export const seedListings: ListingRecord[] = [
   { ...base, id:"seed-huntingdale-sublet", title:"Exchange sublet near Huntingdale Station", suburb:"Huntingdale", type:"sublet", rentPerWeek:230, billsIncluded:true, estimatedBillsPerWeek:0, bond:920, ptMinutes:18, ptMode:"Train + 601 bus (est.)", ptBasis:"estimate_fixture_timetable", distanceKm:3.4, bedrooms:3, bathrooms:1, availableFrom:"2027-01-15", leaseWeeks:20, householdCount:2, ageRange:"20–24", genderSplit:"F", description:"Illustrative seed listing. Consent status would be shown on a real listing." },
   { ...base, id:"seed-oakleigh-transfer", title:"Lease transfer in Oakleigh", suburb:"Oakleigh", type:"lease_transfer", rentPerWeek:290, billsIncluded:false, estimatedBillsPerWeek:35, bond:1160, ptMinutes:25, ptMode:"900 bus (est.)", ptBasis:"estimate_fixture_timetable", distanceKm:5.2, bedrooms:3, bathrooms:2, availableFrom:"2027-03-01", leaseWeeks:52, householdCount:2, description:"Illustrative seed listing with no age/gender listed." },
 ];
+
+/**
+ * Real-source staging catalogue: factual observations from individual public
+ * pages (source link + checked date + confidence on every card), original
+ * Perch summaries, licensed suburb photography. Private staging only —
+ * API excludes these in production mode. Proper rights/partner methodology
+ * is a pre-public-launch requirement (docs/listings-refresh.md).
+ */
+interface ObservationJson {
+  title: string; suburb: string; type: string; rentPerWeek: number;
+  billsIncluded?: boolean | null; billsEstimatePerWeek?: number | null;
+  bond?: number | null; availableFrom?: string | null; leaseWeeks?: number | null;
+  bedrooms?: number | null; bathrooms?: number | null; householdCount?: number | null;
+  ageRange?: string | null; genderSplit?: string | null;
+  furnished?: boolean | null; ensuite?: boolean | null;
+  sourceName: string; sourceUrl: string; checkedAt: string;
+  confidence: "high" | "medium" | "low"; summary: string;
+}
+export const stagingObservations: ListingRecord[] =
+  (observationsJson as ObservationJson[]).map((o) => {
+    const pt = estimateForSuburb(o.suburb, "monash-clayton");
+    const type = (["room","sublet","lease_transfer","studio","whole_property","homestay"]
+      .includes(o.type) ? o.type : "room") as ListingType;
+    return {
+      id: `obs-${createHash("sha256").update(o.sourceUrl).digest("hex").slice(0, 12)}`,
+      title: o.title, suburb: o.suburb, campusSlug: "monash-clayton", type,
+      rentPerWeek: o.rentPerWeek, billsIncluded: o.billsIncluded ?? false,
+      estimatedBillsPerWeek: o.billsIncluded ? 0 : (o.billsEstimatePerWeek ?? 35),
+      bond: o.bond ?? undefined, availableFrom: o.availableFrom ?? undefined,
+      leaseWeeks: o.leaseWeeks ?? undefined, bedrooms: o.bedrooms ?? undefined,
+      bathrooms: o.bathrooms ?? undefined, householdCount: o.householdCount ?? undefined,
+      ageRange: o.ageRange ?? undefined,
+      genderSplit: (o.genderSplit === "M" || o.genderSplit === "F" || o.genderSplit === "M+F")
+        ? o.genderSplit : undefined,
+      furnished: o.furnished ?? undefined, ensuite: o.ensuite ?? undefined,
+      description: o.summary, consentStatus: "not_asked" as const,
+      rightsStatus: "private_capture" as const, rightToListDeclared: false,
+      sourceUrl: o.sourceUrl, sourceName: o.sourceName, sourceCheckedAt: o.checkedAt,
+      confidence: o.confidence, observationKind: "public_source" as const,
+      status: "published" as const, createdAt: o.checkedAt, lastConfirmedAt: o.checkedAt,
+      expiresAt: expiresAtFor(type, o.checkedAt),
+      riskFlags: riskFlags({ rentPerWeek: o.rentPerWeek, consentStatus: "not_asked",
+        bond: o.bond ?? undefined, type, description: o.summary }), illustrative: false,
+      ptMinutes: pt.minutes, ptMode: pt.mode, distanceKm: pt.distanceKm, ptBasis: pt.basis,
+      ptWalkMinutes: pt.walkMinutes, ptWaitMinutes: pt.waitMinutes, ptRideMinutes: pt.rideMinutes,
+    };
+  });

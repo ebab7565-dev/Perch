@@ -64,7 +64,14 @@ export function checkRate(db: DbShape, key: string, limit = 10, windowMs = 3_600
 }
 
 export interface SubmitResult { ok: boolean; errors: string[]; listing?: ListingRecord; reconfirmToken?: string; }
-export function submitListing(input: ListingInput, posterContact: string, rateKey = "anon"): SubmitResult {
+function stripSourceFields<T extends ListingInput>(input: T): T {
+  const clean = { ...input } as ListingInput & Record<string, unknown>;
+  delete clean.sourceName; delete clean.sourceCheckedAt; delete clean.confidence;
+  delete clean.observationKind; delete clean.illustrative;
+  return clean as T;
+}
+export function submitListing(rawInput: ListingInput, posterContact: string, rateKey = "anon"): SubmitResult {
+  const input = stripSourceFields(rawInput);
   const db = repo.load();
   if (!checkRate(db, `submit:${rateKey}`)) { repo.save(db); return { ok: false, errors: ["rate_limited_try_later"] }; }
   const errors = validateListing(input);
@@ -93,7 +100,8 @@ export function submitListing(input: ListingInput, posterContact: string, rateKe
 }
 
 /** Consented relay / private capture. Always private_capture; publish is impossible here. */
-export function saveCapture(input: ListingInput, attestedOwnText: boolean, rateKey = "anon"): SubmitResult {
+export function saveCapture(rawInput: ListingInput, attestedOwnText: boolean, rateKey = "anon"): SubmitResult {
+  const input = stripSourceFields(rawInput);
   if (!attestedOwnText) return { ok: false, errors: ["rights_attestation_required"] };
   const db = repo.load();
   if (!checkRate(db, `capture:${rateKey}`)) { repo.save(db); return { ok: false, errors: ["rate_limited_try_later"] }; }
@@ -123,6 +131,7 @@ export function confirmRightsHolder(listingId: string, declared: boolean): Submi
   l.riskFlags = riskFlags(l);
   applyPtEstimate(l);
   l.rightsStatus = "rights_holder_supplied"; l.rightToListDeclared = true; l.status = "pending_moderation";
+  delete l.sourceName; delete l.sourceCheckedAt; delete l.confidence; delete l.observationKind;
   audit(db, "rights_holder", "capture_confirmed_for_moderation", { type: "listing", id: l.id });
   repo.save(db);
   return { ok: true, errors: [], listing: l };
@@ -194,7 +203,7 @@ export function moderationQueue(): {
 }
 export function publicSearch(filters: SearchFilters, illustrative: ListingRecord[] = []): ListingRecord[] {
   const db = repo.load();
-  const all = filters.includeIllustrative ? [...db.listings, ...illustrative] : db.listings;
+  const all = (filters.includeIllustrative || filters.includeStagingObservations) ? [...db.listings, ...illustrative] : db.listings;
   // Allowlist the public payload: no poster contact (stored separately),
   // duplicate/report internals, photo names or rights bookkeeping.
   return searchListings(all, filters).map(l => ({
@@ -207,7 +216,9 @@ export function publicSearch(filters: SearchFilters, illustrative: ListingRecord
     ensuite: l.ensuite, description: l.description, consentStatus: l.consentStatus,
     sourceUrl: l.sourceUrl, lastConfirmedAt: l.lastConfirmedAt, status: l.status,
     createdAt: l.createdAt, expiresAt: l.expiresAt, riskFlags: l.riskFlags,
-    illustrative: l.illustrative, ptMinutes: l.ptMinutes, ptMode: l.ptMode,
+    illustrative: l.illustrative, sourceName: l.sourceName,
+    sourceCheckedAt: l.sourceCheckedAt, confidence: l.confidence,
+    observationKind: l.observationKind, ptMinutes: l.ptMinutes, ptMode: l.ptMode,
     distanceKm: l.distanceKm, ptBasis: l.ptBasis,
     ptWalkMinutes: l.ptWalkMinutes, ptWaitMinutes: l.ptWaitMinutes, ptRideMinutes: l.ptRideMinutes,
   } as ListingRecord));

@@ -23,6 +23,10 @@ export interface ListingRecord extends ListingInput {
   ptMinutes?: number; ptMode?: string; distanceKm?: number; reportCount?: number;
   /** How ptMinutes was derived, e.g. fixture timetable estimate vs real GTFS. */
   ptBasis?: string; ptWalkMinutes?: number; ptWaitMinutes?: number; ptRideMinutes?: number;
+  /** Accuracy labelling for staging observations (real-source vs illustrative). */
+  sourceName?: string; sourceCheckedAt?: string;
+  confidence?: "high" | "medium" | "low";
+  observationKind?: "illustrative" | "public_source" | "direct" | "partner";
 }
 export type WantedStatus = "pending_moderation" | "published" | "rejected" | "changes_requested" | "expired" | "removed";
 export interface WantedPost {
@@ -148,12 +152,28 @@ export function findDuplicate(candidate: ListingInput, existing: ListingRecord[]
 export interface SearchFilters {
   campusSlug?: string; suburb?: string; type?: ListingType | "any"; maxTrueCost?: number;
   availableBy?: string; minLeaseWeeks?: number; household?: string; includeIllustrative?: boolean;
+  /** Private staging only: factual public-source observations with source links.
+   *  Never set in production mode; proper rights methodology is pre-launch. */
+  includeStagingObservations?: boolean;
   sort?: "value" | "cost" | "pt" | "freshest";
+}
+export function checkedDaysAgo(l: Pick<ListingRecord,"sourceCheckedAt"|"lastConfirmedAt">, now = new Date()): number {
+  const t = new Date(l.sourceCheckedAt ?? l.lastConfirmedAt).getTime();
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now.getTime() - t) / 86_400_000)) : 999;
+}
+export function accuracyLabel(l: ListingRecord, now = new Date()): string {
+  if (l.illustrative || l.observationKind === "illustrative") return "Illustrative — not a real listing";
+  const days = checkedDaysAgo(l, now);
+  const when = days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days} days ago`;
+  const stale = days > 7 ? " · stale, recheck needed" : "";
+  return `${l.sourceName ?? "Public source"} · ${when} · ${l.confidence ?? "medium"} confidence${stale}`;
 }
 export function searchListings(listings: ListingRecord[], f: SearchFilters, now = new Date()): ListingRecord[] {
   const q = (f.suburb ?? "").toLowerCase().trim();
   const out = listings.filter(l => {
-    if (l.rightsStatus === "private_capture") return false;
+    if (l.rightsStatus === "private_capture" &&
+        !(f.includeStagingObservations && l.observationKind === "public_source" &&
+          l.status === "published" && !isExpired(l.lastConfirmedAt, l.type, now))) return false;
     if (l.illustrative) { if (!f.includeIllustrative || l.status !== "published") return false; }
     else if (l.status !== "published" || isExpired(l.lastConfirmedAt, l.type, now)) return false;
     if (f.campusSlug && l.campusSlug && l.campusSlug !== f.campusSlug) return false;
@@ -170,7 +190,12 @@ export function searchListings(listings: ListingRecord[], f: SearchFilters, now 
     case "cost": return out.sort((a,b) => trueWeeklyCost(a) - trueWeeklyCost(b));
     case "pt": return out.sort((a,b) => pt(a) - pt(b));
     case "freshest": return out.sort((a,b) => b.lastConfirmedAt.localeCompare(a.lastConfirmedAt));
-    default: return out.sort((a,b) => rankingScore(trueWeeklyCost(a), pt(a)) - rankingScore(trueWeeklyCost(b), pt(b)));
+    default: {
+      // Stale observations sink: +$2/day beyond a week since checked.
+      const stalePenalty = (l: ListingRecord) => Math.max(0, checkedDaysAgo(l, now) - 7) * 2;
+      return out.sort((a,b) => (rankingScore(trueWeeklyCost(a), pt(a)) + stalePenalty(a)) -
+        (rankingScore(trueWeeklyCost(b), pt(b)) + stalePenalty(b)));
+    }
   }
 }
 export function validateWanted(w: Partial<WantedPost>): string[] {

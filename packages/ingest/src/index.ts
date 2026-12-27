@@ -47,3 +47,79 @@ export function parseReaxml(xml: string): { ok: boolean; errors: string[] } {
   if (!/<propertyList|<rental/i.test(xml)) return { ok:false, errors:["not_reaxml"] };
   return { ok:false, errors:["reaxml_parser_not_implemented"] };
 }
+
+/**
+ * Staging listings refresh loop (Eb priority: real listings online,
+ * continually updated and accurate; proper rights methodology pre-launch).
+ * Observations are factual records from individual public pages or capture
+ * imports: suburb/price/type/availability + source link + checked-at.
+ * No copied photos/copy, no bulk scraping, no private-group bypass.
+ * Public-source observations display only on private staging
+ * (includeStagingObservations), never production mode.
+ */
+export interface Observation {
+  title: string; suburb: string; type: string; rentPerWeek: number;
+  billsIncluded?: boolean | null; billsEstimatePerWeek?: number | null;
+  bond?: number | null; availableFrom?: string | null; leaseWeeks?: number | null;
+  bedrooms?: number | null; bathrooms?: number | null;
+  householdCount?: number | null; ageRange?: string | null; genderSplit?: string | null;
+  furnished?: boolean | null; ensuite?: boolean | null;
+  sourceName: string; sourceUrl: string; checkedAt: string;
+  confidence: "high" | "medium" | "low"; summary: string; notes?: string;
+}
+export function observationKey(o: Pick<Observation,"sourceUrl"|"suburb"|"rentPerWeek"|"type">): string {
+  try { const u = new URL(o.sourceUrl); return `${u.hostname}${u.pathname}`.toLowerCase().replace(/\/$/,""); }
+  catch { return `${o.suburb}|${o.type}|${o.rentPerWeek}`.toLowerCase(); }
+}
+export function dedupeObservations(obs: Observation[]): { kept: Observation[]; duplicates: Observation[] } {
+  const seen = new Map<string, Observation>(); const duplicates: Observation[] = [];
+  for (const o of [...obs].sort((a,b) => b.checkedAt.localeCompare(a.checkedAt))) {
+    const k = observationKey(o);
+    if (seen.has(k)) duplicates.push(o); else seen.set(k, o);
+  }
+  return { kept: [...seen.values()], duplicates };
+}
+export interface RefreshChange { key: string; field: string; from: unknown; to: unknown; at: string; }
+export function diffObservation(prev: Observation, next: Observation): RefreshChange[] {
+  const changes: RefreshChange[] = []; const key = observationKey(next);
+  for (const field of ["rentPerWeek","availableFrom","billsIncluded","bond","leaseWeeks"] as const) {
+    if (prev[field] !== next[field])
+      changes.push({ key, field, from: prev[field] ?? null, to: next[field] ?? null, at: next.checkedAt });
+  }
+  return changes;
+}
+/** Merge a fresh observation batch into the catalogue: newest check wins,
+ *  price/availability changes logged, observations not rechecked within
+ *  maxAgeDays are dropped (stale removal), duplicates collapsed. */
+export function applyRefresh(existing: Observation[], incoming: Observation[],
+  now = new Date(), maxAgeDays = 21): { catalogue: Observation[]; changes: RefreshChange[]; droppedStale: number; duplicates: number } {
+  const { kept, duplicates } = dedupeObservations([...incoming, ...existing]);
+  const prevByKey = new Map(existing.map(o => [observationKey(o), o]));
+  const changes: RefreshChange[] = [];
+  for (const o of incoming) {
+    const prev = prevByKey.get(observationKey(o));
+    if (prev && prev.checkedAt < o.checkedAt) changes.push(...diffObservation(prev, o));
+  }
+  const cutoff = now.getTime() - maxAgeDays * 86_400_000;
+  const catalogue = kept.filter(o => new Date(o.checkedAt).getTime() >= cutoff);
+  return { catalogue, changes, droppedStale: kept.length - catalogue.length, duplicates: duplicates.length };
+}
+export function parseObservationsJson(text: string): Observation[] {
+  const data: unknown = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error("observations_json_must_be_array");
+  return data.filter((o): o is Observation =>
+    Boolean(o) && typeof o === "object" &&
+    typeof (o as Observation).sourceUrl === "string" &&
+    /^https:\/\//.test((o as Observation).sourceUrl) &&
+    Number((o as Observation).rentPerWeek) > 0 &&
+    !containsContactDetails(JSON.stringify(o)));
+}
+export function parseObservationsCsv(text: string): Observation[] {
+  return parseCsv(text).map(r => ({
+    title: r.title ?? "", suburb: r.suburb ?? "", type: r.type ?? "room",
+    rentPerWeek: Number(r.rentPerWeek), sourceName: r.sourceName ?? "CSV import",
+    sourceUrl: r.sourceUrl ?? "", checkedAt: r.checkedAt ?? new Date().toISOString(),
+    confidence: (["high","medium","low"].includes(r.confidence ?? "") ? r.confidence : "medium") as Observation["confidence"],
+    summary: r.summary ?? "",
+  })).filter(o => /^https:\/\//.test(o.sourceUrl) && o.rentPerWeek > 0);
+}
