@@ -170,3 +170,16 @@ body{font-family:"Libre Franklin","IBM Plex Sans",Inter,system-ui,sans-serif}
   .card:hover,.card.lifted{transform:none}
   .card.lifted .cardArt{transform:none}
 }
+body{font-family:var(--font-franklin),"Libre Franklin","IBM Plex Sans",Inter,system-ui,sans-serif}
+.filtersToggle{background:none;border:0;font:inherit;font-weight:700;cursor:pointer;padding:0;color:inherit}
+.chevWrap{background:none;border:0;cursor:pointer;min-width:44px;min-height:44px}
+.postActions{display:flex;flex-direction:column;gap:10px;grid-column:1/-1}
+.postActions>button:first-child{border:1px solid var(--line);background:#fff;border-radius:8px;padding:11px;font-weight:700;cursor:pointer}
+body:has(.compareTray) footer{padding-bottom:96px}
+@media(max-width:900px){
+  .railForm{display:none}
+  .railForm.open{display:flex}
+  .banner nav a{padding:10px 4px}
+}
+@media(min-width:901px){.railForm{display:flex}}
+@media(max-width:900px){.filterRail form.railForm{display:none}.filterRail form.railForm.open{display:flex}}

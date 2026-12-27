@@ -1,6 +1,8 @@
 import "./globals.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Libre_Franklin } from "next/font/google";
+const franklin = Libre_Franklin({ subsets: ["latin"], variable: "--font-franklin" });
 import CompareTray from "./CompareTray";
 export const metadata = { title: "Perch — Find student housing", description: "Student housing near campus, ranked by true weekly cost and PT time." };
 export function Logo() {
@@ -17,7 +19,7 @@ export function Logo() {
 }
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-AU"><body>
+    <html lang="en-AU" className={franklin.variable}><body>
       <header className="banner">
         <Link href="/" aria-label="Perch home"><Logo /></Link>
         <nav aria-label="Main">
@@ -30,8 +32,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <footer>
         <Logo /><p>a place to land near campus</p>
         <nav aria-label="Site details">
-          <Link href="/site-details">About Perch</Link><Link href="/site-details">Privacy policy</Link>
-          <Link href="/site-details">Terms of use</Link><Link href="/site-details">Research</Link>
+          <Link href="/site-details#about">About Perch</Link><Link href="/site-details#privacy">Privacy policy</Link>
+          <Link href="/site-details#terms">Terms of use</Link><Link href="/site-details#research">Research</Link>
           <Link href="/wanted">Room wanted</Link><Link href="/capture">Relay a listing</Link>
           <Link href="/moderate">Moderation</Link>
         </nav>

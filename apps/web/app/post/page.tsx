@@ -9,17 +9,24 @@ export default function PostPage() {
     consentStatus:"not_required", description:"", rightToListDeclared:false, posterContact:"" });
   const [photos, setPhotos] = useState<string[]>([]);
   const [preview, setPreview] = useState(false); const [result, setResult] = useState("");
+  const [attempted, setAttempted] = useState(false); const [submitting, setSubmitting] = useState(false);
   const set = (k: string, val: unknown) => setV(p => ({ ...p, [k]: val }));
   const listing = { ...v, householdCount: v.householdCount === "" ? undefined : Number(v.householdCount),
     ageRange: v.ageRange || undefined, genderSplit: (v.genderSplit || undefined) as never,
     rightsStatus: "rights_holder_supplied" as const, lastConfirmedAt: new Date().toISOString(), photoNames: photos };
   const errors = validateListing(listing as never);
   const submit = async () => {
+    setAttempted(true);
+    if (submitting || errors.length > 0 || !v.posterContact.includes("@")) return;
+    setSubmitting(true);
+    try {
     const r = await fetch("/api/listings", { method:"POST", headers:{ "content-type":"application/json" },
       body: JSON.stringify({ listing, posterContact: v.posterContact }) });
     const d = await r.json();
     setResult(r.ok ? `Submitted to moderation. Listing id ${d.listing.id}. Keep your reconfirm token private: ${d.reconfirmToken} (dev only — production emails it). Rooms/sublets expire in 7 days, others 14, unless reconfirmed.`
       : `Not submitted: ${(d.errors ?? []).join(", ")}`);
+    } catch { setResult("Not submitted: network error, please try again."); }
+    finally { setSubmitting(false); }
   };
   return (
     <section className="results postPage">
@@ -32,7 +39,7 @@ export default function PostPage() {
           {Object.entries(TYPE_LABELS).map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>
         <label>Campus<select value={v.campusSlug} onChange={e=>set("campusSlug",e.target.value)}>
           <option value="monash-clayton">Monash Clayton</option><option value="monash-caulfield">Monash Caulfield</option>
-          <option value="unimelb-parkville">UniMelb Parkville</option><option value="rmit-city">RMIT City</option></select></label>
+          <option value="unimelb-parkville">UniMelb Parkville</option><option value="rmit-city">RMIT City</option><option value="deakin-burwood">Deakin Burwood</option><option value="latrobe-bundoora">La Trobe Bundoora</option><option value="swinburne-hawthorn">Swinburne Hawthorn</option></select></label>
         <label>Suburb (no exact address)<input value={v.suburb} onChange={e=>set("suburb",e.target.value)} /></label>
         <label>Rent $/week<input type="number" value={v.rentPerWeek} onChange={e=>set("rentPerWeek",Number(e.target.value))} /></label>
         <label className="check"><input type="checkbox" checked={v.billsIncluded} onChange={e=>set("billsIncluded",e.target.checked)} /> Bills included</label>
@@ -59,12 +66,12 @@ export default function PostPage() {
         <label>Your email for relay + reconfirm (never public)<input type="email" value={v.posterContact} onChange={e=>set("posterContact",e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={v.rightToListDeclared} onChange={e=>set("rightToListDeclared",e.target.checked)} />
           I declare I have the right to list this place and the details are accurate.</label>
-      </form>
-      {errors.length > 0 && <p className="warn">Fix before submitting: {errors.join(", ")}</p>}
-      <div className="cardActions">
+      {attempted && errors.length > 0 && <p className="warn">Please fix: {errors.map(e => e.replaceAll("_", " ")).join(", ")}.</p>}
+      <div className="postActions">
         <button type="button" onClick={() => setPreview(!preview)}>Preview</button>
-        <button type="button" className="primaryBtn submitBtn" disabled={errors.length > 0 || !v.posterContact.includes("@")} onClick={submit}>Submit to moderation</button>
+        <button type="submit" className="primaryBtn submitBtn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit to moderation"}</button>
       </div>
+      </form>
       {preview && <div className="previewBox"><h3>{v.title || "Untitled"}</h3>
         <p className="price">${trueWeeklyCost(listing)}/week <span>true cost</span></p>
         <p>{TYPE_LABELS[v.type]} · {v.suburb} · from {v.availableFrom || "—"} · {v.leaseWeeks} weeks · bond ${v.bond}</p>
