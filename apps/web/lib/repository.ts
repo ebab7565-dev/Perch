@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ListingRecord, WantedPost } from "@perch/core";
-import { assertProductionEnv, isProductionMode, type EnvMap } from "./env";
+import { assertProductionEnv, isProductionMode, isStagingMode, type EnvMap } from "./env";
 
 export interface AuditEntry {
   id: string; at: string; actor: string; event: string;
@@ -96,7 +96,9 @@ export class PostgresRepository implements PerchRepository {
 export function selectRepository(env: EnvMap = process.env): PerchRepository {
   assertProductionEnv(env); // fail loud in production mode, names only
   const choice = env.PERCH_REPOSITORY;
-  if (choice === "memory") return new MemoryRepository();
+  // Staging preview: memory only, whatever the adapter env says — nothing
+  // persists, no database or secrets are involved.
+  if (isStagingMode(env) || choice === "memory") return new MemoryRepository();
   if (choice === "postgres" || isProductionMode(env))
     return new PostgresRepository(env.DATABASE_URL);
   return new JsonFileRepository(env.PERCH_DEV_STORE);

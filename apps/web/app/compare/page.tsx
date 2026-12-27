@@ -47,8 +47,8 @@ export default function ComparePage() {
           <article key={l.id} className="compareCard">
             <button type="button" className="removeBtn" aria-label={`Remove ${l.suburb} from compare`}
               onClick={() => explicit ? compare.toggle(l.id) : compare.setIds(places.filter(x => x.id !== l.id).map(x => x.id))}>×</button>
-            <h3>{l.suburb} — {cleanTitle(l)}</h3>
-            <p className="subtitle">{subtitleFor(l)}{l.illustrative ? " · illustrative" : ""}</p>
+            <h3>{cleanTitle(l)}</h3>
+            <p className="subtitle">{l.suburb} · {subtitleFor(l)}{l.illustrative ? " · illustrative" : ""}</p>
             <p className="price">${trueWeeklyCost(l)}<span className="perWeek">/week</span>{" "}
               <span>{l.billsIncluded ? "incl. bills" : "incl. est. bills"}</span></p>
             {l.riskFlags.length > 0 && <p className="cardWarn">Risk flagged — inspect in person, never prepay.</p>}

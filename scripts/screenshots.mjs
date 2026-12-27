@@ -44,6 +44,10 @@ const VIEWPORTS = [
 const port = 9333;
 const chrome = spawn(chromeBin, [
   "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars",
+  // Sandboxed VMs may only reach the internet (e.g. Wikimedia photos) via a
+  // proxy; real browsers load the same URLs directly.
+  ...(process.env.CHROME_PROXY ? [`--proxy-server=${process.env.CHROME_PROXY}`,
+    "--proxy-bypass-list=localhost;127.0.0.1"] : []),
   `--user-data-dir=/tmp/perch-screenshots-profile-${process.pid}`,
   `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1",
   "about:blank",

@@ -94,8 +94,7 @@ function SearchInner() {
             <button key={k} type="button" onClick={() => clearChip(k)}>{label} ×</button>))}
             <button type="button" className="linkBtn" onClick={() => setF(DEFAULTS)}>Clear all</button>
           </div>)}
-        <div className="grid">{results.map((l, i) =>
-          <ListingCard key={l.id} listing={l} rank={f.sort === "value" ? i + 1 : undefined} />)}</div>
+        <div className="grid">{results.map(l => <ListingCard key={l.id} listing={l} />)}</div>
         {error && <p className="warn" role="alert">Could not load places. Check your connection and try again.</p>}
         {loaded && !error && results.length === 0 && (
           <div className="emptyState"><h2>No places match those filters.</h2>

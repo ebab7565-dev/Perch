@@ -1,3 +1,5 @@
+import { PHOTO_CREDITS } from "../ListingPhoto";
+
 export default function SiteDetails() {
   return (
     <section className="results">
@@ -33,6 +35,13 @@ export default function SiteDetails() {
       <p>Supply comes from direct, consented and licensed sources only. No scraping of REA, Domain,
         Flatmates, Gumtree or Facebook groups, and no unofficial scraper APIs. Private capture is for
         your own comparison and never auto-publishes.</p>
+      <h2 id="photography">Photography</h2>
+      <p>Hero and card photography is real Melbourne photography from Wikimedia Commons, used as
+        illustrative suburb photography — it is not a photo of the property in any listing, and
+        cards say so. Credits: {PHOTO_CREDITS.map((p, i) => (
+          <span key={p.filePage}>{i > 0 && "; "}
+            <a href={p.filePage} target="_blank" rel="noopener noreferrer">{p.credit}</a></span>
+        ))}. Licence terms are on each Commons file page.</p>
     </section>
   );
 }

@@ -1,0 +1,69 @@
+# Perch staging preview
+
+A private, free-tier preview of the real site for design review. It is
+**not** a launch: no domain, no real listings, no outreach, no spend.
+
+## Safety shape (enforced in code, not just settings)
+
+- `PERCH_STAGING=1` is an explicit mode (`apps/web/lib/env.ts`), separate
+  from production. Setting staging **and** `PERCH_PRODUCTION_MODE=1`
+  together fails validation loudly.
+- **Noindex everywhere**: `X-Robots-Tag: noindex, nofollow` header
+  (`apps/web/next.config.mjs` + `apps/web/vercel.json`), robots.txt
+  disallows all crawlers (`apps/web/app/robots.ts`), and page metadata
+  carries `robots: noindex` outside production mode.
+- **Nothing persists**: staging forces the in-memory repository whatever
+  `PERCH_REPOSITORY` says. No database, no `DATABASE_URL`, no
+  `AUTH_SECRET`, no secrets of any kind.
+- **Dev moderation is forced off** in staging, even if
+  `PERCH_ALLOW_DEV_MODERATION=1` is set by mistake.
+- **Illustrative seed only, clearly labelled**: staging is not production
+  mode, so the seed can be shown with the explicit toggle
+  (`/search?illustrative=1`, or "Show illustrative seed" under More
+  filters). It is off by default and every card says "Illustrative
+  listing — not live". Production mode forces the seed off entirely.
+- Submissions on staging go to the in-memory store and vanish on
+  redeploy/restart. Do not put real contact details into it.
+
+## Deploy on Vercel (free Hobby tier, GitHub integration)
+
+No deploy connector is available to the agent and creating an account in
+Eb's name is out of scope, so this is a one-time manual import (~2 min):
+
+1. Go to vercel.com → **Add New → Project** → import `ebab7565-dev/Perch`
+   (authorize the Vercel GitHub app for that repo only).
+2. **Root Directory**: `apps/web`. Framework preset: Next.js (detected).
+   `apps/web/vercel.json` already sets install/build commands for the
+   monorepo and the noindex header.
+3. **Environment variables** (Production + Preview, or Preview only if
+   you prefer the production URL to stay unused):
+   - `PERCH_STAGING` = `1`
+   - `PERCH_REPOSITORY` = `memory` (belt-and-braces; staging forces it)
+   - Do **not** set `PERCH_PRODUCTION_MODE`, `PERCH_ALLOW_DEV_MODERATION`,
+     `DATABASE_URL` or `AUTH_SECRET`.
+4. **Deploy**. Verify: home shows the photo hero; `/search?illustrative=1`
+   shows the three labelled illustrative cards with real photos;
+   `/robots.txt` disallows all; response headers include
+   `X-Robots-Tag: noindex, nofollow`; `/moderate` queue stays disabled.
+5. Optional privacy: Vercel → Project → Settings → Deployment Protection
+   → enable Vercel Authentication for preview deployments (free on
+   Hobby for the account owner). Without it, anyone with the URL can
+   view the preview — it contains only labelled illustrative data.
+
+Every push to `main` then redeploys the preview automatically; pull
+requests get their own preview URLs.
+
+## Alternatives
+
+- **Netlify**: import the repo, base directory `apps/web`, build command
+  `cd ../.. && npm run build`, publish directory `.next` with the Next.js
+  runtime plugin, same env vars, and add an `X-Robots-Tag` header rule.
+- **Cloudflare Pages**: Next.js support needs the `@cloudflare/next-on-pages`
+  adapter; more moving parts, not recommended for this preview.
+
+## Before any real launch (not staging)
+
+Remove/ignore `vercel.json`'s noindex header, set
+`PERCH_PRODUCTION_MODE=1` with real `DATABASE_URL`/`AUTH_SECRET` in
+hosting secrets, wire the Postgres adapter, moderator auth, and legal
+pages. None of that is approved or configured by this staging setup.
