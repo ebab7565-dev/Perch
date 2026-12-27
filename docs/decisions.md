@@ -3,4 +3,7 @@
 - Monash Clayton atomic segment first.
 - Supply: direct/semester turnover shopfront, consented capture/open-data engine, partner feeds plug-in. No scraping.
 - Homepage Photo variant, "Find student housing.", four-field search, short scroll.
-- CI workflow omitted from snapshot; exact file in docs/CI.md for Eb to add.
+- CI workflow added by Eb on main; agent snapshots exclude .github/workflows/*.
+- Phase 1 (Eb approved build + discovery): smallest real local loop, dev file
+  persistence behind repository interface, no hosted accounts/spend/outreach,
+  draft PR only. Expiry 7 days rooms/sublets, 14 days others.

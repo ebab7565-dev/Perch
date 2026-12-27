@@ -12,7 +12,8 @@ export default function Home() {
     </section>
     <section id="post" className="postSection">
       <h2>Post a listing</h2>
-      <p>Phase 0 shell only. Direct posting, verification and moderation arrive in Phase 1. No live listings are accepted here yet.</p>
+      <p>Free direct posting with moderation, relay-only contact and honest expiry. <a href="/post"><strong>Post a room, sublet or lease transfer →</strong></a></p>
+      <p>Looking instead? <a href="/wanted"><strong>Add a room-wanted post →</strong></a></p>
     </section>
   </>);
 }

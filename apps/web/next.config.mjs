@@ -1,2 +1,2 @@
 /** @type {import('next').NextConfig} */
-export default { transpilePackages: ['@perch/core'] };
+export default { transpilePackages: ['@perch/core', '@perch/ingest'] };
