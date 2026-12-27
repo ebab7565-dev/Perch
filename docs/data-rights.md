@@ -14,3 +14,5 @@
   Exact home addresses are not public by default. Contact is relayed.
 - Illustrative seed data is labelled and quarantined from production.
 - PTV GTFS: CC BY 4.0, attribution required. G-NAF/open data licences recorded per source.
+  Current PT times use a hand-built fixture timetable (not PTV data) and are
+  labelled estimates; the fixture must never be described as PTV data.

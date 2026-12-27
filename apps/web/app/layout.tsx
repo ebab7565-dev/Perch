@@ -20,8 +20,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <header className="banner">
         <Link href="/"><Logo /></Link>
         <nav aria-label="Main">
-          <Link href="/search">All places</Link><Link href="/search">Shortlist</Link>
-          <Link href="/search">Compare</Link><Link href="/#post">Post a listing</Link>
+          <Link href="/search">All places</Link><Link href="/shortlist">Shortlist</Link>
+          <Link href="/wanted">Room wanted</Link><Link href="/capture">Relay a listing</Link><Link href="/post">Post a listing</Link>
         </nav>
       </header>
       <main>{children}</main>
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Link href="/site-details">About Perch</Link><Link href="/site-details">Privacy policy</Link>
           <Link href="/site-details">Terms of use</Link><Link href="/site-details">Research</Link>
         </nav>
-        <p className="muted">Phase 0 scaffolding. Seed listings are illustrative, not live inventory. Perch is a working name, not trademark cleared.</p>
+        <p className="muted">Phase 1 local dev loop. Illustrative seed is quarantined and off by default. No payments through Perch. Perch is a working name, not trademark cleared.</p>
       </footer>
     </body></html>
   );
