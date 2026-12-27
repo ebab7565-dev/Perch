@@ -1,6 +1,6 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
-import { TYPE_LABELS, freshnessScore, toggleId, trueWeeklyCost, COMPARE_CAP, type ListingRecord } from "@perch/core";
+import { TYPE_LABELS, accuracyLabel, freshnessScore, toggleId, trueWeeklyCost, COMPARE_CAP, type ListingRecord } from "@perch/core";
 import ListingPhoto, { photoFor } from "./ListingPhoto";
 
 // localStorage-backed id lists (shortlist/compare), shared across every card
@@ -67,11 +67,14 @@ const Chevron = ({ open }: { open: boolean }) => (
 );
 
 export function cleanTitle(listing: ListingRecord) {
-  return listing.title.replace(new RegExp(`^${listing.suburb}\\s*[—-]\\s*`, "i"), "");
+  const esc = listing.suburb.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return listing.title.replace(new RegExp(`^${esc}\\s*[—-]\\s*`, "i"), "");
 }
 export function subtitleFor(listing: ListingRecord) {
-  const household = listing.householdCount ? `${listing.householdCount} housemates` : "Own place";
-  return `${household} · ${listing.furnished ? "Furnished" : "Unfurnished"}${listing.ensuite ? " · Ensuite" : ""}`;
+  const household = listing.householdCount ? `${listing.householdCount} housemates` : "Household not stated";
+  const furnishing = listing.furnished === undefined ? "Furnishing not stated"
+    : listing.furnished ? "Furnished" : "Unfurnished";
+  return `${household} · ${furnishing}${listing.ensuite ? " · Ensuite" : ""}`;
 }
 
 export default function ListingCard({ listing }: { listing: ListingRecord }) {
@@ -103,13 +106,14 @@ export default function ListingCard({ listing }: { listing: ListingRecord }) {
       <div className="photo">
         <ListingPhoto seed={seed} suburb={listing.suburb} />
         {listing.illustrative && <span className="photoLabel">Illustrative listing — not live</span>}
+        {listing.observationKind === "public_source" && <span className="photoLabel">Real source · {listing.sourceName} · photo illustrative</span>}
       </div>
       <div className="cardBody">
         <button type="button" className="cardToggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <h3>{cleanTitle(listing)}</h3>
           <span className="subtitle">{subtitleFor(listing)}</span>
         </button>
-        <p className="price">${trueCost}<span className="perWeek">/week</span>{" "}
+        <p className="price">${Math.round(trueCost)}<span className="perWeek">/week</span>{" "}
           <span>{listing.billsIncluded ? "incl. bills" : `incl. est. bills · rent $${listing.rentPerWeek} + ~$${listing.estimatedBillsPerWeek ?? 35}`}</span></p>
         <dl className="specTable">
           <div><dt>PT to campus</dt><dd>{listing.ptMinutes ?? "—"} min · {(listing.ptMode ?? "PT").replace(" (est.)", "")}</dd></div>
@@ -118,6 +122,7 @@ export default function ListingCard({ listing }: { listing: ListingRecord }) {
           <div><dt>Available</dt><dd>{listing.availableFrom ?? "—"} · {listing.leaseWeeks ?? "—"} wks</dd></div>
         </dl>
         <p className="cardMeta">{TYPE_LABELS[listing.type]} · {listing.suburb}</p>
+        <p className="cardMeta">{accuracyLabel(listing)}</p>
         {listing.riskFlags.length > 0 && (
           <p className="cardWarn">Risk flagged — inspect in person, never prepay.</p>)}
         <div className="cardFooter">
@@ -153,15 +158,17 @@ export default function ListingCard({ listing }: { listing: ListingRecord }) {
                 {listing.ptWalkMinutes !== undefined && <> (walk {listing.ptWalkMinutes} + wait {listing.ptWaitMinutes} + ride {listing.ptRideMinutes})</>}
                 {" "}· fixture timetable, not live PTV data</dd></div>
               <div><dt>Consent</dt><dd>Sublet/transfer: {listing.consentStatus.replaceAll("_", " ")}</dd></div>
-              <div><dt>Freshness</dt><dd>{freshnessScore(listing.lastConfirmedAt)}/100 · confirmed {listing.lastConfirmedAt.slice(0, 10)}</dd></div>
-              <div><dt>Source</dt><dd>{listing.illustrative ? "Illustrative seed" : "Direct listing on Perch"}</dd></div>
+              <div><dt>Freshness</dt><dd>{freshnessScore(listing.lastConfirmedAt)}/100 · checked {listing.lastConfirmedAt.slice(0, 10)}</dd></div>
+              <div><dt>Source</dt><dd>{listing.illustrative ? "Illustrative seed" : listing.observationKind === "public_source"
+                ? `${listing.sourceName} · checked ${(listing.sourceCheckedAt ?? "").slice(0,10)} · ${listing.confidence} confidence · staging observation, verify on source before relying`
+                : "Direct listing on Perch"}</dd></div>
             </dl>
             <p className="photoCredit">Photo: <a href={photoFor(seed).filePage} target="_blank"
               rel="noopener noreferrer">{photoFor(seed).credit}</a>. Illustrative suburb
               photography — not this property.</p>
             {listing.riskFlags.length > 0 && <p className="warn" role="alert">Risk flags: {listing.riskFlags.join(", ")}.
               Never pay bond or rent before inspecting and verifying identity and right to rent. Perch never takes payments.</p>}
-            {!listing.illustrative && (
+            {!listing.illustrative && listing.observationKind !== "public_source" && (
               <div className="relayBox">
                 <h4>Message via Perch relay</h4>
                 <p className="muted">No public emails or phone numbers. Your reply address is used only for the relay.</p>

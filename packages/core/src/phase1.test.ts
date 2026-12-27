@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPARE_CAP, duplicateScore, findDuplicate, rateLimitAllows, reconfirmTokenUsable,
+import { accuracyLabel, COMPARE_CAP, duplicateScore, findDuplicate, rateLimitAllows, reconfirmTokenUsable,
   riskFlags, searchListings, toggleId, validateWanted, wantedMatches,
   type ListingRecord, type WantedPost } from "./index";
 const now = new Date("2026-12-27T00:00:00Z");
@@ -49,5 +49,26 @@ describe("phase1 core", () => {
     expect(reconfirmTokenUsable({expiresAt:"2027-01-01T00:00:00Z"}, now)).toBe(true);
     expect(reconfirmTokenUsable({expiresAt:"2027-01-01T00:00:00Z", usedAt:now.toISOString()}, now)).toBe(false);
     expect(reconfirmTokenUsable({expiresAt:"2026-12-01T00:00:00Z"}, now)).toBe(false);
+  });
+});
+describe("staging real-source observations", () => {
+  const obs = (over: Partial<ListingRecord> = {}): ListingRecord => ({
+    id: "obs-1", title: "Room in Clayton share house", suburb: "Clayton", campusSlug: "monash-clayton",
+    type: "room", rentPerWeek: 280, billsIncluded: true, availableFrom: "2027-02-01", leaseWeeks: 26,
+    consentStatus: "not_asked", rightsStatus: "private_capture", rightToListDeclared: false,
+    sourceUrl: "https://flatmates.com.au/example", sourceName: "Flatmates",
+    sourceCheckedAt: "2026-12-27T00:00:00Z", confidence: "high", observationKind: "public_source",
+    status: "published", createdAt: "2026-12-27T00:00:00Z", lastConfirmedAt: "2026-12-27T00:00:00Z",
+    expiresAt: "2027-01-03T00:00:00Z", riskFlags: [], illustrative: false, ptMinutes: 12, ...over,
+  });
+  const now = new Date("2026-12-27T12:00:00Z");
+  it("hidden without staging flag, visible with it, expired hidden", () => {
+    expect(searchListings([obs()], {}, now)).toEqual([]);
+    expect(searchListings([obs()], { includeStagingObservations: true }, now)).toHaveLength(1);
+    expect(searchListings([obs()], { includeStagingObservations: true }, new Date("2027-01-10T00:00:00Z"))).toEqual([]);
+  });
+  it("accuracy label names source, checked date, confidence, staleness", () => {
+    expect(accuracyLabel(obs(), now)).toContain("Flatmates · checked today · high confidence");
+    expect(accuracyLabel(obs(), new Date("2027-01-05T00:00:00Z"))).toContain("stale");
   });
 });

@@ -1,7 +1,10 @@
 # Perch staging preview
 
 A private, free-tier preview of the real site for design review. It is
-**not** a launch: no domain, no real listings, no outreach, no spend.
+**not** a launch: no domain, no outreach, no spend. It now carries
+real-source listing observations for Eb functional demonstration, so
+Deployment Protection (Vercel Authentication, all deployments) is
+REQUIRED and verified, not optional.
 
 ## Safety shape (enforced in code, not just settings)
 
@@ -17,11 +20,10 @@ A private, free-tier preview of the real site for design review. It is
   `AUTH_SECRET`, no secrets of any kind.
 - **Dev moderation is forced off** in staging, even if
   `PERCH_ALLOW_DEV_MODERATION=1` is set by mistake.
-- **Illustrative seed only, clearly labelled**: staging is not production
-  mode, so the seed can be shown with the explicit toggle
-  (`/search?illustrative=1`, or "Show illustrative seed" under More
-  filters). It is off by default and every card says "Illustrative
-  listing — not live". Production mode forces the seed off entirely.
+- **Real-source observations, staging only**: factual observations from
+  individual public pages with source/checked/confidence labels, shown
+  only when `PERCH_STAGING=1` and never in production mode. Illustrative
+  seed remains toggle-only and labelled. See docs/listings-refresh.md.
 - Submissions on staging go to the in-memory store and vanish on
   redeploy/restart. Do not put real contact details into it.
 
@@ -48,10 +50,9 @@ the staging preview, or do this one-time manual import (~2 min):
    shows the three labelled illustrative cards with real photos;
    `/robots.txt` disallows all; response headers include
    `X-Robots-Tag: noindex, nofollow`; `/moderate` queue stays disabled.
-5. Optional privacy: Vercel → Project → Settings → Deployment Protection
-   → enable Vercel Authentication for preview deployments (free on
-   Hobby for the account owner). Without it, anyone with the URL can
-   view the preview — it contains only labelled illustrative data.
+5. Required privacy: Vercel → Project → Settings → Deployment Protection
+   → Vercel Authentication on ALL deployments. Verify unauthenticated
+   requests redirect to SSO before sharing the URL.
 
 Every push to `main` then redeploys the preview automatically; pull
 requests get their own preview URLs.

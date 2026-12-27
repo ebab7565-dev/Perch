@@ -10,14 +10,14 @@ const CAMPUS_NAMES: Record<string, string> = {
   "deakin-burwood": "Deakin Burwood", "latrobe-bundoora": "La Trobe Bundoora",
   "swinburne-hawthorn": "Swinburne Hawthorn",
 };
-const DEFAULTS = { q: "", type: "any", max: "600", maxPt: "120", availableBy: "",
+const DEFAULTS = { q: "", type: "any", max: "900", maxPt: "120", availableBy: "",
   minLease: "", household: "any", sort: "value", illustrative: false };
 
 function SearchInner() {
   const params = useSearchParams();
   const campus = params.get("campus") ?? "monash-clayton";
   const [f, setF] = useState({ ...DEFAULTS, q: params.get("q") ?? "",
-    type: params.get("type") || "any", max: params.get("max") || "600",
+    type: params.get("type") || "any", max: params.get("max") || "900",
     availableBy: params.get("availableBy") ?? "", illustrative: params.get("illustrative") === "1" });
   const [results, setResults] = useState<ListingRecord[]>([]);
   const [loaded, setLoaded] = useState(false); const [error, setError] = useState(false); const [filtersOpen, setFiltersOpen] = useState(false);
@@ -25,7 +25,7 @@ function SearchInner() {
     const p = new URLSearchParams({ campus });
     if (f.q) p.set("q", f.q);
     if (f.type !== "any") p.set("type", f.type);
-    if (f.max !== "600") p.set("max", f.max);
+    p.set("max", f.max);
     if (f.availableBy) p.set("availableBy", f.availableBy);
     if (f.minLease) p.set("minLease", f.minLease);
     if (f.household !== "any") p.set("household", f.household);
@@ -42,7 +42,7 @@ function SearchInner() {
   const chips: [string, string][] = [];
   if (f.q) chips.push(["q", `“${f.q}”`]);
   if (f.type !== "any") chips.push(["type", TYPE_LABELS[f.type as ListingType]]);
-  if (f.max !== "600") chips.push(["max", `Under $${f.max}/wk`]);
+  if (f.max !== "900") chips.push(["max", `Under $${f.max}/wk`]);
   if (f.maxPt !== "120") chips.push(["maxPt", `PT under ${f.maxPt} min`]);
   if (f.availableBy) chips.push(["availableBy", `Available by ${f.availableBy}`]);
   if (f.minLease) chips.push(["minLease", `Lease ${f.minLease}+ wks`]);
@@ -51,6 +51,7 @@ function SearchInner() {
   const clearChip = (k: string) =>
     set(k, k === "illustrative" ? false : DEFAULTS[k as keyof typeof DEFAULTS]);
   const illustrativeCount = results.filter(l => l.illustrative).length;
+  const realCount = results.filter(l => l.observationKind === "public_source").length;
   return (
     <section className="results searchLayout">
       <aside className="filterRail">
@@ -64,7 +65,7 @@ function SearchInner() {
             {Object.entries(TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select></label>
           <label>Max true cost: ${f.max}/week
-            <input type="range" min="200" max="600" step="10" value={f.max} onChange={e => set("max", e.target.value)} /></label>
+            <input type="range" min="200" max="900" step="10" value={f.max} onChange={e => set("max", e.target.value)} /></label>
           <label>Max PT to campus: {f.maxPt} min
             <input type="range" min="10" max="120" step="5" value={f.maxPt} onChange={e => set("maxPt", e.target.value)} /></label>
           <details className="moreFilters"><summary>More filters</summary>
@@ -82,7 +83,7 @@ function SearchInner() {
       <div className="resultsMain">
         <div className="resultsHead">
           <p className="resultsCount">{results.length} place{results.length === 1 ? "" : "s"} near {CAMPUS_NAMES[campus] ?? campus}
-            <span className="muted"> · approved listings{illustrativeCount ? ` · ${illustrativeCount} illustrative, not live` : ""}</span></p>
+            <span className="muted"> · {realCount} real-source, checked dates on cards{illustrativeCount ? ` · ${illustrativeCount} illustrative, not live` : ""}</span></p>
           <label className="sortLabel">Sort <select value={f.sort} onChange={e => set("sort", e.target.value)}>
             <option value="value">Best value (cost + commute)</option>
             <option value="cost">True weekly cost, low first</option>

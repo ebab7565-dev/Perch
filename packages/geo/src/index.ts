@@ -189,6 +189,16 @@ const CORRIDORS: Corridor[] = [
     routeShortName: "Pakenham/Cranbourne", routeType: 2, mode: "Train + bus (est.)", walkKm: 0.5, rideMinutes: 15, headwaySecs: 600, distanceKm: 5.6 },
   { suburb: "Glen Waverley", stopId: "fixture-glen-waverley-station", stopName: "Glen Waverley Station [fixture]", lat: -37.879, lng: 145.163,
     routeShortName: "737", routeType: 3, mode: "737 bus (est.)", walkKm: 0.5, rideMinutes: 14, headwaySecs: 900, distanceKm: 6.0 },
+  { suburb: "Carnegie", stopId: "fixture-carnegie-station", stopName: "Carnegie Station [fixture]", lat: -37.886, lng: 145.058,
+    routeShortName: "900", routeType: 3, mode: "900 bus (est.)", walkKm: 0.5, rideMinutes: 18, headwaySecs: 900, distanceKm: 8.0 },
+  { suburb: "Chadstone", stopId: "fixture-chadstone", stopName: "Chadstone [fixture]", lat: -37.886, lng: 145.083,
+    routeShortName: "900", routeType: 3, mode: "900 bus (est.)", walkKm: 0.5, rideMinutes: 15, headwaySecs: 900, distanceKm: 6.8 },
+  { suburb: "Oakleigh East", stopId: "fixture-oakleigh-east", stopName: "Oakleigh East [fixture]", lat: -37.908, lng: 145.108,
+    routeShortName: "733", routeType: 3, mode: "733 bus (est.)", walkKm: 0.5, rideMinutes: 10, headwaySecs: 900, distanceKm: 4.2 },
+  { suburb: "Springvale South", stopId: "fixture-springvale-south", stopName: "Springvale South [fixture]", lat: -37.975, lng: 145.145,
+    routeShortName: "813", routeType: 3, mode: "Bus (est.)", walkKm: 0.5, rideMinutes: 20, headwaySecs: 1800, distanceKm: 7.5 },
+  { suburb: "Caulfield North", stopId: "fixture-caulfield-north", stopName: "Caulfield North [fixture]", lat: -37.872, lng: 145.023,
+    routeShortName: "900", routeType: 3, mode: "900 bus (est.)", walkKm: 0.5, rideMinutes: 24, headwaySecs: 900, distanceKm: 11.0 },
 ];
 
 function buildFixtureDataset(): GtfsDataset {
